@@ -49,14 +49,13 @@
             justify-content: center;
         }
         #game-container {
-            position: relative;
+            position: absolute;
+            top: 0;
+            left: 0;
             width: 500px;
             height: 600px;
             transform: scale(var(--game-scale));
             transform-origin: top left;
-            position: absolute;
-            top: 0;
-            left: 0;
         }
         canvas {
             border: 4px solid #e67e22; /* Bordo canvas arancione */
@@ -275,6 +274,10 @@
 const canvas = document.getElementById("paperboyCanvas");
 const ctx = canvas.getContext("2d");
 
+// Configurazione Supabase (Classifica Condivisa)
+const SUPABASE_URL = "https://tgyuamokptinyzkffosu.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_aHFyr56QG6zhISA1FNZ_nQ_DP6oHHVD";
+
 // Scala reattiva del gioco per smartphone e tablet
 function updateGameScale() {
     const isTouchLayout = window.matchMedia("(pointer: coarse), (max-width: 768px)").matches;
@@ -399,31 +402,59 @@ if (throwBtn) {
     window.addEventListener("mouseup", () => throwBtn.classList.remove("pressed"));
 }
 
-// Gestione Classifica in LocalStorage
-function getLeaderboard() {
-    let data = localStorage.getItem("valdambrina_leaderboard");
-    return data ? JSON.parse(data) : [];
+// Gestione Classifica Condivisa su Supabase
+async function getLeaderboard() {
+    try {
+        const res = await fetch(
+            `${SUPABASE_URL}/rest/v1/leaderboard?select=name,score&order=score.desc&limit=5`,
+            {
+                headers: {
+                    apikey: SUPABASE_ANON_KEY,
+                    Authorization: `Bearer ${SUPABASE_ANON_KEY}`
+                }
+            }
+        );
+        if (!res.ok) throw new Error("Errore caricamento classifica");
+        return await res.json();
+    } catch (err) {
+        console.error(err);
+        return [];
+    }
 }
 
-function saveScore(name, score) {
-    let leaderboard = getLeaderboard();
-    leaderboard.push({ name: name.toUpperCase(), score: score });
-    leaderboard.sort((a, b) => b.score - a.score);
-    leaderboard = leaderboard.slice(0, 5);
-    localStorage.setItem("valdambrina_leaderboard", JSON.stringify(leaderboard));
+async function saveScore(name, score) {
+    try {
+        const cleanName = (name || "GUEST").trim().slice(0, 12).toUpperCase();
+        await fetch(`${SUPABASE_URL}/rest/v1/leaderboard`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+                Prefer: "return=minimal"
+            },
+            body: JSON.stringify({ name: cleanName, score: Math.floor(score) })
+        });
+    } catch (err) {
+        console.error("Errore salvataggio punteggio:", err);
+    }
 }
 
-function updateLeaderboardTables() {
-    let leaderboard = getLeaderboard();
+async function updateLeaderboardTables() {
+    startLeaderboardBody.innerHTML = "<tr><td colspan='3'>Caricamento...</td></tr>";
+    endLeaderboardBody.innerHTML = "<tr><td colspan='3'>Caricamento...</td></tr>";
+
+    const leaderboard = await getLeaderboard();
     let htmlContent = "";
 
-    if (leaderboard.length === 0) {
+    if (!leaderboard || leaderboard.length === 0) {
         htmlContent = "<tr><td colspan='3'>Nessun record registrato</td></tr>";
     } else {
         leaderboard.forEach((entry, index) => {
+            const safeName = String(entry.name).replace(/</g, "<").replace(/>/g, ">");
             htmlContent += `<tr>
                 <td><b>${index + 1}°</b></td>
-                <td>${entry.name}</td>
+                <td>${safeName}</td>
                 <td>${entry.score}</td>
             </tr>`;
         });
@@ -566,10 +597,11 @@ function update() {
 
     if (player.lives <= 0) {
         gameActive = false;
-        saveScore(currentPlayerName, player.score);
-        updateLeaderboardTables();
         finalScoreText.innerHTML = `Pilota: <b>${currentPlayerName.toUpperCase()}</b> | Punteggio Totale: <b>${player.score}</b>`;
         gameoverScreen.style.display = "flex";
+        saveScore(currentPlayerName, player.score).then(() => {
+            updateLeaderboardTables();
+        });
         return;
     }
 
@@ -802,36 +834,4 @@ function draw() {
         ctx.fillStyle = "#e67e22"; ctx.fillRect(player.x + 4, player.y + 18, 11, 22);
         ctx.fillStyle = "#111111"; ctx.fillRect(player.x + 15, player.y + 18, 11, 22);
         ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(cx, player.y + 16, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#8a5229"; ctx.beginPath(); ctx.arc(cx, player.y + 13, 7, Math.PI, 0); ctx.fill();
-    }
-
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 15px 'Courier New'";
-    ctx.fillText(`PILOTA: ${currentPlayerName.toUpperCase()}`, 10, 25);
-    ctx.fillText(`SCORE: ${player.score}`, 10, 48);
-    ctx.fillText(`LIVELLO: ${currentLevel}`, 10, 71);
-    ctx.fillText(`BOTTIGLIE: ${player.packages}`, 10, 94);
-
-    ctx.fillText(`VITE: ${"🚲".repeat(player.lives)}`, canvas.width - 150, 25);
-
-    if (levelUpTimer > 0) {
-        ctx.save();
-        ctx.translate(canvas.width / 2, canvas.height / 3);
-        ctx.scale(levelUpScale, levelUpScale);
-        ctx.font = "bold 32px 'Courier New'"; ctx.textAlign = "center";
-        ctx.fillStyle = (Math.floor(levelUpTimer / 4) % 2 === 0) ? "#e67e22" : "#fff";
-        ctx.fillText(`LIVELLO ${currentLevel} !`, 0, 0);
-        ctx.restore();
-    }
-}
-
-function gameLoop() {
-    update();
-    draw();
-    requestAnimationFrame(gameLoop);
-}
-
-gameLoop();
-</script>
-</body>
-</html>
+        ctx.fillStyle = "#8a5229"; ctx.beginPath(); ctx.arc(cx, player.y + 13, 7, Math.
