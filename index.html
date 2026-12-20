@@ -452,7 +452,7 @@ function renderLeaderboard(leaderboard) {
     endLeaderboardBody.innerHTML = html;
 }
 
-// Classifica Supabase (non bloccante)
+// Classifica Supabase (senza Authorization: Bearer per compatibilità con chiavi sb_publishable_)
 function updateLeaderboardTables() {
     renderLeaderboard(getLocalLeaderboard());
     if (typeof fetch !== "function") return;
@@ -461,8 +461,7 @@ function updateLeaderboardTables() {
     fetch(url, {
         method: "GET",
         headers: {
-            "apikey": SUPABASE_API_KEY,
-            "Authorization": "Bearer " + SUPABASE_API_KEY
+            "apikey": SUPABASE_API_KEY
         }
     })
     .then(function(res) {
@@ -495,7 +494,6 @@ function saveScore(name, score) {
         method: "POST",
         headers: {
             "apikey": SUPABASE_API_KEY,
-            "Authorization": "Bearer " + SUPABASE_API_KEY,
             "Content-Type": "application/json",
             "Prefer": "return=minimal"
         },
