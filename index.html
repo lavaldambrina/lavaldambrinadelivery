@@ -4,8 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Wine Delivery: La Valdambrina Editions</title>
-    <!-- Libreria Supabase via CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         :root {
             --game-scale: 1;
@@ -152,6 +150,7 @@
             color: #aaa;
             margin-top: 8px;
             min-height: 16px;
+            text-align: center;
         }
 
         /* Comandi Touch per Smartphone */
@@ -283,18 +282,10 @@
 
 <script>
 // =========================================================
-// CONFIGURAZIONE SUPABASE
+// CONFIGURAZIONE SUPABASE (REST API diretta, senza librerie esterne)
 // =========================================================
-const SUPABASE_URL = "https://tubekbackgulxnkbgyub.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_VfBxnoldGP5L3A4dSjrM1A_veJ3qxVv";
-
-const isSupabaseConfigured =
-    SUPABASE_URL.startsWith("https://") &&
-    !SUPABASE_ANON_KEY.includes("INSERISCI_QUI");
-
-const supabaseClient = isSupabaseConfigured && window.supabase
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-    : null;
+const SUPABASE_REST_URL = "https://tubekbackgulxnkbgyub.supabase.co/rest/v1/leaderboard";
+const SUPABASE_API_KEY = "sb_publishable_VfBxnoldGP5L3A4dSjrM1A_veJ3qxVv";
 
 const canvas = document.getElementById("paperboyCanvas");
 const ctx = canvas.getContext("2d");
@@ -432,69 +423,42 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
-// Gestione Classifica Locale di fallback
+// Gestione Classifica Locale di backup
 function getLocalLeaderboard() {
-    let data = localStorage.getItem("valdambrina_leaderboard");
-    return data ? JSON.parse(data) : [];
+    try {
+        let data = localStorage.getItem("valdambrina_leaderboard");
+        return data ? JSON.parse(data) : [];
+    } catch (e) {
+        return [];
+    }
 }
 
 function saveLocalScore(name, score) {
-    let leaderboard = getLocalLeaderboard();
-    leaderboard.push({ name: name.toUpperCase(), score: score });
-    leaderboard.sort((a, b) => b.score - a.score);
-    leaderboard = leaderboard.slice(0, 5);
-    localStorage.setItem("valdambrina_leaderboard", JSON.stringify(leaderboard));
-}
-
-// Gestione Classifica Online (Supabase) con fallback locale
-async function fetchLeaderboard() {
-    if (!supabaseClient) {
-        startStatusMsg.textContent = "Modalità offline (configura Supabase per la classifica globale)";
-        endStatusMsg.textContent = "Salvato solo localmente";
-        return getLocalLeaderboard();
-    }
-
     try {
-        const { data, error } = await supabaseClient
-            .from("leaderboard")
-            .select("name, score")
-            .order("score", { ascending: false })
-            .limit(5);
-
-        if (error) throw error;
-        startStatusMsg.textContent = "Classifica globale sincronizzata";
-        endStatusMsg.textContent = "Classifica globale aggiornata";
-        return data || [];
-    } catch (err) {
-        console.error("Errore lettura Supabase:", err);
-        startStatusMsg.textContent = "Offline: visualizzata classifica locale";
-        endStatusMsg.textContent = "Offline: visualizzata classifica locale";
-        return getLocalLeaderboard();
+        let leaderboard = getLocalLeaderboard();
+        leaderboard.push({ name: name.toUpperCase(), score: score });
+        leaderboard.sort((a, b) => b.score - a.score);
+        leaderboard = leaderboard.slice(0, 5);
+        localStorage.setItem("valdambrina_leaderboard", JSON.stringify(leaderboard));
+    } catch (e) {
+        console.warn("Impossibile salvare in localStorage:", e);
     }
 }
 
-async function saveScore(name, score) {
-    const cleanName = name.toUpperCase().slice(0, 12);
-    saveLocalScore(cleanName, score);
-
-    if (!supabaseClient) return;
-
+// Helper fetch con timeout (3 secondi) per non bloccare mai il gioco
+async function fetchWithTimeout(url, options = {}, timeoutMs = 3000) {
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const { error } = await supabaseClient
-            .from("leaderboard")
-            .insert([{ name: cleanName, score: score }]);
-
-        if (error) throw error;
-    } catch (err) {
-        console.error("Errore salvataggio Supabase:", err);
-        endStatusMsg.textContent = "Errore rete: punteggio salvato solo in locale";
+        const response = await fetch(url, { ...options, signal: controller.signal });
+        return response;
+    } finally {
+        clearTimeout(id);
     }
 }
 
-async function updateLeaderboardTables() {
-    const leaderboard = await fetchLeaderboard();
+function renderLeaderboard(leaderboard) {
     let htmlContent = "";
-
     if (!leaderboard || leaderboard.length === 0) {
         htmlContent = "<tr><td colspan='3'>Nessun record registrato</td></tr>";
     } else {
@@ -508,6 +472,67 @@ async function updateLeaderboardTables() {
     }
     startLeaderboardBody.innerHTML = htmlContent;
     endLeaderboardBody.innerHTML = htmlContent;
+}
+
+// Lettura classifica da Supabase (REST) con fallback locale
+async function fetchLeaderboard() {
+    try {
+        const url = `${SUPABASE_REST_URL}?select=name,score&order=score.desc&limit=5`;
+        const res = await fetchWithTimeout(url, {
+            method: "GET",
+            headers: {
+                "apikey": SUPABASE_API_KEY,
+                "Authorization": `Bearer ${SUPABASE_API_KEY}`
+            }
+        });
+
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        startStatusMsg.textContent = "Classifica globale sincronizzata";
+        endStatusMsg.textContent = "Classifica globale aggiornata";
+        return Array.isArray(data) ? data : [];
+    } catch (err) {
+        console.error("Errore lettura Supabase:", err);
+        startStatusMsg.textContent = "Classifica offline (locale)";
+        endStatusMsg.textContent = "Classifica offline (locale)";
+        return getLocalLeaderboard();
+    }
+}
+
+// Salvataggio punteggio su Supabase (REST) + backup locale
+async function saveScore(name, score) {
+    const cleanName = name.toUpperCase().slice(0, 12);
+    saveLocalScore(cleanName, score);
+
+    try {
+        const res = await fetchWithTimeout(SUPABASE_REST_URL, {
+            method: "POST",
+            headers: {
+                "apikey": SUPABASE_API_KEY,
+                "Authorization": `Bearer ${SUPABASE_API_KEY}`,
+                "Content-Type": "application/json",
+                "Prefer": "return=minimal"
+            },
+            body: JSON.stringify({ name: cleanName, score: score })
+        });
+
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+    } catch (err) {
+        console.error("Errore salvataggio Supabase:", err);
+        endStatusMsg.textContent = "Errore rete: salvato in locale";
+    }
+}
+
+async function updateLeaderboardTables() {
+    // Mostra subito quella locale così l'interfaccia non resta bloccata
+    renderLeaderboard(getLocalLeaderboard());
+    const leaderboard = await fetchLeaderboard();
+    renderLeaderboard(leaderboard);
 }
 
 // Inizializzazione Partita
@@ -552,9 +577,6 @@ restartBtn.addEventListener("click", () => {
     gameActive = true;
     updateGameScale();
 });
-
-// Carica classifica iniziale
-updateLeaderboardTables();
 
 // Funzioni logiche del Gameplay
 function shootPackage() {
@@ -842,4 +864,82 @@ function draw() {
             ctx.fillStyle = gradient;
             ctx.beginPath();
             let rx = obs.width / 2;
-            let
+            let ry = obs.height / 2;
+            for (let a = 0; a < Math.PI * 2; a += 0.3) {
+                let jagged = 1 + Math.sin(a * 6 + obs.seed * 5) * 0.15 + Math.cos(a * 3) * 0.05;
+                let x = cx + Math.cos(a) * rx * jagged;
+                let y = cy + Math.sin(a) * ry * jagged;
+                if (a === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+        } else {
+            for (let n = 0; n < 3; n++) {
+                let xShift = (n * 10 - 10) + Math.sin(obs.seed + n) * 4;
+                let yShift = (n * 5 - 5) + Math.cos(obs.seed * 2 + n) * 3;
+                ctx.save();
+                ctx.translate(cx + xShift, cy + yShift);
+                ctx.rotate((obs.seed * 360 + n * 60) * Math.PI / 180);
+                ctx.strokeStyle = "#3a3a3a"; ctx.lineWidth = 3.5;
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(11, 2); ctx.stroke();
+                ctx.fillStyle = "#242424"; ctx.beginPath(); ctx.rect(-3, -3, 5, 6); ctx.fill();
+                ctx.restore();
+            }
+        }
+        ctx.restore();
+    });
+
+    thrownPackages.forEach(pkg => {
+        ctx.save();
+        ctx.translate(pkg.x, pkg.y);
+        ctx.fillStyle = "#4a121a";
+        ctx.fillRect(-pkg.width / 2, -pkg.height / 6, pkg.width, (pkg.height * 4) / 6);
+        ctx.beginPath(); ctx.moveTo(-pkg.width / 2, -pkg.height / 6); ctx.lineTo(-pkg.width / 4, -pkg.height / 3); ctx.lineTo(pkg.width / 4, -pkg.height / 3); ctx.lineTo(pkg.width / 2, -pkg.height / 6); ctx.fill();
+        ctx.fillRect(-pkg.width / 4, -pkg.height / 2, pkg.width / 2, pkg.height / 6);
+        ctx.fillStyle = "#fffdd0"; ctx.fillRect(-pkg.width / 2 + 1, 0, pkg.width - 2, pkg.height / 3);
+        ctx.restore();
+    });
+
+    if (player.lives > 0) {
+        let cx = player.x + player.width / 2;
+        ctx.fillStyle = "#bdc3c7"; ctx.fillRect(player.x + 10, player.y, 10, player.height);
+        ctx.fillStyle = "#111"; ctx.fillRect(cx - 3, player.y - 6, 6, 12); ctx.fillRect(cx - 3, player.y + player.height - 6, 6, 12);
+        ctx.fillStyle = "#e67e22"; ctx.fillRect(player.x + 4, player.y + 18, 11, 22);
+        ctx.fillStyle = "#111111"; ctx.fillRect(player.x + 15, player.y + 18, 11, 22);
+        ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(cx, player.y + 16, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#8a5229"; ctx.beginPath(); ctx.arc(cx, player.y + 13, 7, Math.PI, 0); ctx.fill();
+    }
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 15px 'Courier New'";
+    ctx.fillText(`PILOTA: ${currentPlayerName.toUpperCase()}`, 10, 25);
+    ctx.fillText(`SCORE: ${player.score}`, 10, 48);
+    ctx.fillText(`LIVELLO: ${currentLevel}`, 10, 71);
+    ctx.fillText(`BOTTIGLIE: ${player.packages}`, 10, 94);
+
+    ctx.fillText(`VITE: ${"🚲".repeat(player.lives)}`, canvas.width - 150, 25);
+
+    if (levelUpTimer > 0) {
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height / 3);
+        ctx.scale(levelUpScale, levelUpScale);
+        ctx.font = "bold 32px 'Courier New'"; ctx.textAlign = "center";
+        ctx.fillStyle = (Math.floor(levelUpTimer / 4) % 2 === 0) ? "#e67e22" : "#fff";
+        ctx.fillText(`LIVELLO ${currentLevel} !`, 0, 0);
+        ctx.restore();
+    }
+}
+
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+// Avvia il ciclo di gioco e carica la classifica in modo non bloccante
+gameLoop();
+updateLeaderboardTables();
+</script>
+</body>
+</html>
