@@ -49,14 +49,13 @@
             justify-content: center;
         }
         #game-container {
-            position: relative;
+            position: absolute;
+            top: 0;
+            left: 0;
             width: 500px;
             height: 600px;
             transform: scale(var(--game-scale));
             transform-origin: top left;
-            position: absolute;
-            top: 0;
-            left: 0;
         }
         canvas {
             border: 4px solid #e67e22;
@@ -66,15 +65,13 @@
             touch-action: none;
             image-rendering: pixelated;
         }
-        /* Schermate overlay HTML */
         .overlay-screen {
             position: absolute;
             top: 0;
             left: 0;
             width: 500px;
             height: 600px;
-            background-color: rgba(20, 20, 20, 0.95);
-            box-sizing: border-box;
+            background-color: rgba(20, 20, 20, 0.96);
             border: 4px solid #e67e22;
             display: flex;
             flex-direction: column;
@@ -127,7 +124,6 @@
         button:hover {
             background-color: #d35400;
         }
-        /* Tabella Classifica */
         .leaderboard {
             margin-top: 20px;
             width: 85%;
@@ -152,8 +148,6 @@
             min-height: 16px;
             text-align: center;
         }
-
-        /* Comandi Touch per Smartphone */
         #touch-controls {
             display: none;
             position: fixed;
@@ -199,7 +193,6 @@
             background: #d35400;
             color: #fff;
         }
-
         @media (pointer: coarse), (max-width: 768px) {
             #touch-controls {
                 display: flex;
@@ -220,12 +213,14 @@
 
     <div id="game-stage">
         <div id="game-container">
+            <canvas id="paperboyCanvas" width="500" height="600"></canvas>
+
             <!-- Schermata di Start -->
             <div id="start-screen" class="overlay-screen">
                 <p class="main-title">LA VALDAMBRINA</p>
                 <p class="highlight-text">INSERISCI IL TUO NOME PER INIZIARE</p>
                 <input type="text" id="player-name-input" maxlength="12" placeholder="NOME..." value="GUEST">
-                <button id="start-btn">INIZIA CONSEGNA</button>
+                <button type="button" id="start-btn" onclick="startGame()">INIZIA CONSEGNA</button>
 
                 <table class="leaderboard">
                     <thead>
@@ -236,13 +231,13 @@
                         </tr>
                     </thead>
                     <tbody id="start-leaderboard-body">
-                        <tr><td colspan="3">Caricamento classifica...</td></tr>
+                        <tr><td colspan="3">Nessun record registrato</td></tr>
                     </tbody>
                 </table>
                 <div id="start-status-msg" class="status-msg"></div>
             </div>
 
-            <!-- Schermata di Game Over e Classifica finale -->
+            <!-- Schermata di Game Over -->
             <div id="gameover-screen" class="overlay-screen" style="display: none;">
                 <h2 style="color: #e74c3c; font-size: 36px; margin-bottom: 8px;">GAME OVER</h2>
                 <p id="final-score-text" style="margin: 4px 0 12px 0;"></p>
@@ -257,15 +252,13 @@
                         </tr>
                     </thead>
                     <tbody id="end-leaderboard-body">
-                        <tr><td colspan="3">Salvataggio in corso...</td></tr>
+                        <tr><td colspan="3">Nessun record registrato</td></tr>
                     </tbody>
                 </table>
                 <div id="end-status-msg" class="status-msg"></div>
                 <br>
-                <button id="restart-btn">RICOMINCIA LA CORSA</button>
+                <button type="button" id="restart-btn" onclick="restartGame()">RICOMINCIA LA CORSA</button>
             </div>
-
-            <canvas id="paperboyCanvas" width="500" height="600"></canvas>
         </div>
     </div>
 
@@ -281,48 +274,40 @@
     </div>
 
 <script>
-// =========================================================
-// CONFIGURAZIONE SUPABASE (REST API diretta, senza librerie esterne)
-// =========================================================
-const SUPABASE_REST_URL = "https://tubekbackgulxnkbgyub.supabase.co/rest/v1/leaderboard";
-const SUPABASE_API_KEY = "sb_publishable_VfBxnoldGP5L3A4dSjrM1A_veJ3qxVv";
+// CONFIGURAZIONE SUPABASE
+var SUPABASE_REST_URL = "https://tubekbackgulxnkbgyub.supabase.co/rest/v1/leaderboard";
+var SUPABASE_API_KEY = "sb_publishable_VfBxnoldGP5L3A4dSjrM1A_veJ3qxVv";
 
-const canvas = document.getElementById("paperboyCanvas");
-const ctx = canvas.getContext("2d");
+var canvas = document.getElementById("paperboyCanvas");
+var ctx = canvas.getContext("2d");
 
-// Scala reattiva del gioco per smartphone e tablet
+var startScreen = document.getElementById("start-screen");
+var gameoverScreen = document.getElementById("gameover-screen");
+var playerNameInput = document.getElementById("player-name-input");
+var finalScoreText = document.getElementById("final-score-text");
+var startLeaderboardBody = document.getElementById("start-leaderboard-body");
+var endLeaderboardBody = document.getElementById("end-leaderboard-body");
+var startStatusMsg = document.getElementById("start-status-msg");
+var endStatusMsg = document.getElementById("end-status-msg");
+
 function updateGameScale() {
-    const isTouchLayout = window.matchMedia("(pointer: coarse), (max-width: 768px)").matches;
-    const headerHeight = document.querySelector(".info").offsetHeight + 16;
-    const touchReserve = isTouchLayout ? 102 : 16;
-    const availableWidth = window.innerWidth - 16;
-    const availableHeight = Math.max(240, window.innerHeight - headerHeight - touchReserve);
-
-    const scale = Math.min(1, availableWidth / 500, availableHeight / 600);
+    var isTouchLayout = window.matchMedia("(pointer: coarse), (max-width: 768px)").matches;
+    var infoEl = document.querySelector(".info");
+    var headerHeight = (infoEl ? infoEl.offsetHeight : 60) + 16;
+    var touchReserve = isTouchLayout ? 102 : 16;
+    var availableWidth = window.innerWidth - 16;
+    var availableHeight = Math.max(240, window.innerHeight - headerHeight - touchReserve);
+    var scale = Math.min(1, availableWidth / 500, availableHeight / 600);
     document.documentElement.style.setProperty("--game-scale", scale.toFixed(4));
 }
 window.addEventListener("resize", updateGameScale);
-window.addEventListener("orientationchange", () => setTimeout(updateGameScale, 120));
+window.addEventListener("orientationchange", function() { setTimeout(updateGameScale, 120); });
 updateGameScale();
 
-// Elementi DOM Interfaccia Esterna
-const startScreen = document.getElementById("start-screen");
-const gameoverScreen = document.getElementById("gameover-screen");
-const playerNameInput = document.getElementById("player-name-input");
-const startBtn = document.getElementById("start-btn");
-const restartBtn = document.getElementById("restart-btn");
-const finalScoreText = document.getElementById("final-score-text");
-const startLeaderboardBody = document.getElementById("start-leaderboard-body");
-const endLeaderboardBody = document.getElementById("end-leaderboard-body");
-const startStatusMsg = document.getElementById("start-status-msg");
-const endStatusMsg = document.getElementById("end-status-msg");
+var gameActive = false;
+var currentPlayerName = "GUEST";
 
-// Variabili di stato globali
-let gameActive = false;
-let currentPlayerName = "GUEST";
-
-// Configurazione Giocatore
-let player = {
+var player = {
     x: canvas.width / 2 - 15,
     y: canvas.height - 120,
     width: 30,
@@ -333,100 +318,98 @@ let player = {
     packages: 10
 };
 
-// Sistema di Livelli e Difficoltà
-let currentLevel = 1;
-let scrollSpeed = 3;
-let obstacleSpawnChance = 0.02;
-const levelThresholds = [0, 1000, 2500, 4500, 7000];
+var currentLevel = 1;
+var scrollSpeed = 3;
+var obstacleSpawnChance = 0.02;
+var levelThresholds = [0, 1000, 2500, 4500, 7000];
+var levelUpTimer = 0;
+var levelUpScale = 1;
 
-let levelUpTimer = 0;
-let levelUpScale = 1;
+var roadLeft = 100;
+var roadRight = 400;
+var backgroundOffset = 0;
 
-const roadLeft = 100;
-const roadRight = 400;
-let backgroundOffset = 0;
+var obstacles = [];
+var customers = [];
+var thrownPackages = [];
+var ammoPickups = [];
+var trees = [];
+var roadTexts = [];
 
-let obstacles = [];
-let customers = [];
-let thrownPackages = [];
-let ammoPickups = [];
-let trees = [];
-let roadTexts = [];
-
-// Gestione Input Tastiera
-const keys = {};
-window.addEventListener("keydown", e => {
+// Tastiera
+var keys = {};
+window.addEventListener("keydown", function(e) {
     if (!gameActive) return;
     keys[e.key] = true;
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].indexOf(e.key) !== -1) {
         e.preventDefault();
     }
     if ((e.key === " " || e.key === "Spacebar") && player.packages > 0 && player.lives > 0) {
         shootPackage();
     }
 });
-window.addEventListener("keyup", e => { keys[e.key] = false; });
+window.addEventListener("keyup", function(e) {
+    keys[e.key] = false;
+});
 
-// Gestione Input Touch
+// Touch
 function bindHoldKey(buttonId, keyName) {
-    const btn = document.getElementById(buttonId);
+    var btn = document.getElementById(buttonId);
     if (!btn) return;
-
-    const press = (e) => {
+    var press = function(e) {
         e.preventDefault();
         btn.classList.add("pressed");
         keys[keyName] = true;
     };
-    const release = (e) => {
+    var release = function(e) {
         e.preventDefault();
         btn.classList.remove("pressed");
         keys[keyName] = false;
     };
-
     btn.addEventListener("touchstart", press, { passive: false });
     btn.addEventListener("touchend", release, { passive: false });
     btn.addEventListener("touchcancel", release, { passive: false });
     btn.addEventListener("mousedown", press);
-    window.addEventListener("mouseup", () => {
+    window.addEventListener("mouseup", function() {
         btn.classList.remove("pressed");
         keys[keyName] = false;
     });
 }
-
 bindHoldKey("btn-left", "ArrowLeft");
 bindHoldKey("btn-right", "ArrowRight");
 
-const throwBtn = document.getElementById("btn-throw");
+var throwBtn = document.getElementById("btn-throw");
 if (throwBtn) {
-    const triggerThrow = (e) => {
+    throwBtn.addEventListener("touchstart", function(e) {
         e.preventDefault();
         throwBtn.classList.add("pressed");
-        if (gameActive && player.packages > 0 && player.lives > 0) {
-            shootPackage();
-        }
-    };
-    const releaseThrow = (e) => {
+        if (gameActive && player.packages > 0 && player.lives > 0) shootPackage();
+    }, { passive: false });
+    throwBtn.addEventListener("touchend", function(e) {
         e.preventDefault();
         throwBtn.classList.remove("pressed");
-    };
-    throwBtn.addEventListener("touchstart", triggerThrow, { passive: false });
-    throwBtn.addEventListener("touchend", releaseThrow, { passive: false });
-    throwBtn.addEventListener("touchcancel", releaseThrow, { passive: false });
-    throwBtn.addEventListener("mousedown", triggerThrow);
-    window.addEventListener("mouseup", () => throwBtn.classList.remove("pressed"));
+    }, { passive: false });
+    throwBtn.addEventListener("mousedown", function(e) {
+        e.preventDefault();
+        throwBtn.classList.add("pressed");
+        if (gameActive && player.packages > 0 && player.lives > 0) shootPackage();
+    });
+    window.addEventListener("mouseup", function() {
+        throwBtn.classList.remove("pressed");
+    });
 }
 
-// Funzione di sicurezza per evitare HTML injection nei nomi
+// Sicurezza HTML
 function escapeHtml(text) {
-    const div = document.createElement("div");
+    var div = document.createElement("div");
     div.textContent = text;
     return div.innerHTML;
 }
 
-// Gestione Classifica Locale di backup
+// Classifica Locale
 function getLocalLeaderboard() {
     try {
-        let data = localStorage.getItem("valdambrina_leaderboard");
+        var data = localStorage.getItem("valdambrina_leaderboard");
         return data ? JSON.parse(data) : [];
     } catch (e) {
         return [];
@@ -435,107 +418,89 @@ function getLocalLeaderboard() {
 
 function saveLocalScore(name, score) {
     try {
-        let leaderboard = getLocalLeaderboard();
+        var leaderboard = getLocalLeaderboard();
         leaderboard.push({ name: name.toUpperCase(), score: score });
-        leaderboard.sort((a, b) => b.score - a.score);
+        leaderboard.sort(function(a, b) { return b.score - a.score; });
         leaderboard = leaderboard.slice(0, 5);
         localStorage.setItem("valdambrina_leaderboard", JSON.stringify(leaderboard));
-    } catch (e) {
-        console.warn("Impossibile salvare in localStorage:", e);
-    }
-}
-
-// Helper fetch con timeout (3 secondi) per non bloccare mai il gioco
-async function fetchWithTimeout(url, options = {}, timeoutMs = 3000) {
-    const controller = new AbortController();
-    const id = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-        const response = await fetch(url, { ...options, signal: controller.signal });
-        return response;
-    } finally {
-        clearTimeout(id);
-    }
+    } catch (e) {}
 }
 
 function renderLeaderboard(leaderboard) {
-    let htmlContent = "";
+    var html = "";
     if (!leaderboard || leaderboard.length === 0) {
-        htmlContent = "<tr><td colspan='3'>Nessun record registrato</td></tr>";
+        html = "<tr><td colspan='3'>Nessun record registrato</td></tr>";
     } else {
-        leaderboard.forEach((entry, index) => {
-            htmlContent += `<tr>
-                <td><b>${index + 1}°</b></td>
-                <td>${escapeHtml(String(entry.name || "GUEST"))}</td>
-                <td>${Number(entry.score) || 0}</td>
-            </tr>`;
-        });
-    }
-    startLeaderboardBody.innerHTML = htmlContent;
-    endLeaderboardBody.innerHTML = htmlContent;
-}
-
-// Lettura classifica da Supabase (REST) con fallback locale
-async function fetchLeaderboard() {
-    try {
-        const url = `${SUPABASE_REST_URL}?select=name,score&order=score.desc&limit=5`;
-        const res = await fetchWithTimeout(url, {
-            method: "GET",
-            headers: {
-                "apikey": SUPABASE_API_KEY,
-                "Authorization": `Bearer ${SUPABASE_API_KEY}`
-            }
-        });
-
-        if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
+        for (var i = 0; i < leaderboard.length; i++) {
+            var entry = leaderboard[i];
+            html += "<tr><td><b>" + (i + 1) + "°</b></td><td>" +
+                escapeHtml(String(entry.name || "GUEST")) +
+                "</td><td>" + (Number(entry.score) || 0) + "</td></tr>";
         }
-
-        const data = await res.json();
-        startStatusMsg.textContent = "Classifica globale sincronizzata";
-        endStatusMsg.textContent = "Classifica globale aggiornata";
-        return Array.isArray(data) ? data : [];
-    } catch (err) {
-        console.error("Errore lettura Supabase:", err);
-        startStatusMsg.textContent = "Classifica offline (locale)";
-        endStatusMsg.textContent = "Classifica offline (locale)";
-        return getLocalLeaderboard();
     }
+    startLeaderboardBody.innerHTML = html;
+    endLeaderboardBody.innerHTML = html;
 }
 
-// Salvataggio punteggio su Supabase (REST) + backup locale
-async function saveScore(name, score) {
-    const cleanName = name.toUpperCase().slice(0, 12);
+// Classifica Supabase (non bloccante)
+function updateLeaderboardTables() {
+    renderLeaderboard(getLocalLeaderboard());
+    if (typeof fetch !== "function") return;
+
+    var url = SUPABASE_REST_URL + "?select=name,score&order=score.desc&limit=5";
+    fetch(url, {
+        method: "GET",
+        headers: {
+            "apikey": SUPABASE_API_KEY,
+            "Authorization": "Bearer " + SUPABASE_API_KEY
+        }
+    })
+    .then(function(res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+    })
+    .then(function(data) {
+        if (Array.isArray(data)) {
+            renderLeaderboard(data);
+            startStatusMsg.textContent = "Classifica globale online";
+            endStatusMsg.textContent = "Classifica globale online";
+        }
+    })
+    .catch(function() {
+        startStatusMsg.textContent = "Modalità offline (classifica locale)";
+        endStatusMsg.textContent = "Modalità offline (classifica locale)";
+    });
+}
+
+function saveScore(name, score) {
+    var cleanName = name.toUpperCase().slice(0, 12);
     saveLocalScore(cleanName, score);
 
-    try {
-        const res = await fetchWithTimeout(SUPABASE_REST_URL, {
-            method: "POST",
-            headers: {
-                "apikey": SUPABASE_API_KEY,
-                "Authorization": `Bearer ${SUPABASE_API_KEY}`,
-                "Content-Type": "application/json",
-                "Prefer": "return=minimal"
-            },
-            body: JSON.stringify({ name: cleanName, score: score })
-        });
-
-        if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
-        }
-    } catch (err) {
-        console.error("Errore salvataggio Supabase:", err);
-        endStatusMsg.textContent = "Errore rete: salvato in locale";
+    if (typeof fetch !== "function") {
+        updateLeaderboardTables();
+        return;
     }
+
+    fetch(SUPABASE_REST_URL, {
+        method: "POST",
+        headers: {
+            "apikey": SUPABASE_API_KEY,
+            "Authorization": "Bearer " + SUPABASE_API_KEY,
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal"
+        },
+        body: JSON.stringify({ name: cleanName, score: score })
+    })
+    .then(function(res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        updateLeaderboardTables();
+    })
+    .catch(function() {
+        updateLeaderboardTables();
+    });
 }
 
-async function updateLeaderboardTables() {
-    // Mostra subito quella locale così l'interfaccia non resta bloccata
-    renderLeaderboard(getLocalLeaderboard());
-    const leaderboard = await fetchLeaderboard();
-    renderLeaderboard(leaderboard);
-}
-
-// Inizializzazione Partita
+// Avvio / Riavvio (chiamati direttamente da onclick)
 function initGame() {
     player.x = canvas.width / 2 - 15;
     player.y = canvas.height - 120;
@@ -552,36 +517,37 @@ function initGame() {
     thrownPackages = [];
     ammoPickups = [];
     roadTexts = [];
-
     trees = [];
-    for (let i = 0; i < 5; i++) {
-        let side = Math.random() > 0.5 ? "left" : "right";
-        let treeX = (side === "left") ? Math.random() * (roadLeft - 40) : roadRight + 20 + Math.random() * (canvas.width - roadRight - 40);
+
+    for (var i = 0; i < 5; i++) {
+        var side = Math.random() > 0.5 ? "left" : "right";
+        var treeX = (side === "left")
+            ? Math.random() * (roadLeft - 40)
+            : roadRight + 20 + Math.random() * (canvas.width - roadRight - 40);
         trees.push({ x: treeX, y: Math.random() * canvas.height, radius: 20 + Math.random() * 10, trunkWidth: 8, trunkHeight: 15 });
     }
 }
 
-// Ascoltatori Eventi Pulsanti Interfaccia
-startBtn.addEventListener("click", () => {
-    let name = playerNameInput.value.trim();
+window.startGame = function() {
+    var name = playerNameInput ? playerNameInput.value.trim() : "";
     currentPlayerName = name ? name : "GUEST";
     startScreen.style.display = "none";
     initGame();
     gameActive = true;
     updateGameScale();
-});
+};
 
-restartBtn.addEventListener("click", () => {
+window.restartGame = function() {
     gameoverScreen.style.display = "none";
     initGame();
     gameActive = true;
     updateGameScale();
-});
+};
 
-// Funzioni logiche del Gameplay
+// Gameplay
 function shootPackage() {
     player.packages--;
-    let direction = (player.x < canvas.width / 2) ? -1 : 1;
+    var direction = (player.x < canvas.width / 2) ? -1 : 1;
     thrownPackages.push({
         x: player.x + player.width / 2,
         y: player.y + 10,
@@ -594,8 +560,8 @@ function shootPackage() {
 }
 
 function checkLevelUp() {
-    let targetLevel = currentLevel;
-    for (let i = 0; i < levelThresholds.length; i++) {
+    var targetLevel = currentLevel;
+    for (var i = 0; i < levelThresholds.length; i++) {
         if (player.score >= levelThresholds[i]) {
             targetLevel = i + 1;
         }
@@ -612,7 +578,7 @@ function checkLevelUp() {
 
 function spawnObstacle() {
     if (Math.random() < obstacleSpawnChance && obstacles.length < (3 + currentLevel)) {
-        let type = Math.random() > 0.5 ? "buco" : "chiodi";
+        var type = Math.random() > 0.5 ? "buco" : "chiodi";
         obstacles.push({
             x: roadLeft + Math.random() * (roadRight - roadLeft - 38),
             y: -60,
@@ -638,8 +604,8 @@ function spawnAmmoPickup() {
 
 function spawnCustomer() {
     if (Math.random() < 0.015 && customers.length < 4) {
-        let side = Math.random() > 0.5 ? "left" : "right";
-        const hairColors = ["#4a2c11", "#e5c158", "#111111", "#a0522d"];
+        var side = Math.random() > 0.5 ? "left" : "right";
+        var hairColors = ["#4a2c11", "#e5c158", "#111111", "#a0522d"];
         customers.push({
             x: side === "left" ? roadLeft - 35 : roadRight + 15,
             y: -60,
@@ -656,18 +622,10 @@ function spawnCustomer() {
 
 function spawnTree() {
     if (Math.random() < 0.03 && trees.length < 10) {
-        let side = Math.random() > 0.5 ? "left" : "right";
-        let treeX = (side === "left") ? Math.random() * (roadLeft - 50) : roadRight + 20 + Math.random() * (canvas.width - roadRight - 50);
+        var side = Math.random() > 0.5 ? "left" : "right";
+        var treeX = (side === "left") ? Math.random() * (roadLeft - 50) : roadRight + 20 + Math.random() * (canvas.width - roadRight - 50);
         trees.push({ x: treeX, y: -80, radius: 20 + Math.random() * 10, trunkWidth: 8, trunkHeight: 15 });
     }
-}
-
-async function handleGameOver() {
-    finalScoreText.innerHTML = `Pilota: <b>${escapeHtml(currentPlayerName.toUpperCase())}</b> | Punteggio Totale: <b>${player.score}</b>`;
-    endLeaderboardBody.innerHTML = "<tr><td colspan='3'>Salvataggio punteggio...</td></tr>";
-    gameoverScreen.style.display = "flex";
-    await saveScore(currentPlayerName, player.score);
-    await updateLeaderboardTables();
 }
 
 function update() {
@@ -675,7 +633,9 @@ function update() {
 
     if (player.lives <= 0) {
         gameActive = false;
-        handleGameOver();
+        finalScoreText.innerHTML = "Pilota: <b>" + escapeHtml(currentPlayerName.toUpperCase()) + "</b> | Punteggio Totale: <b>" + player.score + "</b>";
+        gameoverScreen.style.display = "flex";
+        saveScore(currentPlayerName, player.score);
         return;
     }
 
@@ -691,19 +651,19 @@ function update() {
     }
 
     spawnTree();
-    for (let i = trees.length - 1; i >= 0; i--) {
+    for (var i = trees.length - 1; i >= 0; i--) {
         trees[i].y += scrollSpeed;
         if (trees[i].y > canvas.height + 50) trees.splice(i, 1);
     }
 
     spawnRoadText();
-    for (let i = roadTexts.length - 1; i >= 0; i--) {
+    for (var i = roadTexts.length - 1; i >= 0; i--) {
         roadTexts[i].y += scrollSpeed;
         if (roadTexts[i].y > canvas.height + 40) roadTexts.splice(i, 1);
     }
 
     spawnObstacle();
-    for (let i = obstacles.length - 1; i >= 0; i--) {
+    for (var i = obstacles.length - 1; i >= 0; i--) {
         obstacles[i].y += scrollSpeed;
         if (player.x < obstacles[i].x + obstacles[i].width &&
             player.x + player.width > obstacles[i].x &&
@@ -717,7 +677,7 @@ function update() {
     }
 
     spawnAmmoPickup();
-    for (let i = ammoPickups.length - 1; i >= 0; i--) {
+    for (var i = ammoPickups.length - 1; i >= 0; i--) {
         ammoPickups[i].y += scrollSpeed;
         if (player.x < ammoPickups[i].x + ammoPickups[i].width &&
             player.x + player.width > ammoPickups[i].x &&
@@ -731,7 +691,7 @@ function update() {
     }
 
     spawnCustomer();
-    for (let i = customers.length - 1; i >= 0; i--) {
+    for (var i = customers.length - 1; i >= 0; i--) {
         customers[i].y += scrollSpeed;
         if (customers[i].hit && customers[i].jumpOffset > -15) {
             customers[i].jumpOffset -= 1.5;
@@ -739,12 +699,13 @@ function update() {
         if (customers[i].y > canvas.height) customers.splice(i, 1);
     }
 
-    for (let i = thrownPackages.length - 1; i >= 0; i--) {
-        let pkg = thrownPackages[i];
+    for (var i = thrownPackages.length - 1; i >= 0; i--) {
+        var pkg = thrownPackages[i];
         pkg.x += pkg.vx;
         pkg.y += pkg.vy;
 
-        customers.forEach(customer => {
+        for (var j = 0; j < customers.length; j++) {
+            var customer = customers[j];
             if (!customer.hit &&
                 pkg.x > customer.x && pkg.x < customer.x + customer.width &&
                 pkg.y > customer.y - 10 && pkg.y < customer.y + customer.height) {
@@ -752,7 +713,7 @@ function update() {
                     pkg.active = false;
                     player.score += 200;
             }
-        });
+        }
 
         if (pkg.y < 0 || pkg.x < 0 || pkg.x > canvas.width || !pkg.active) {
             thrownPackages.splice(i, 1);
@@ -765,8 +726,8 @@ function draw() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.fillStyle = "#26af5f";
-    for (let i = 10; i < canvas.height; i += 60) {
-        let yPos = (i + backgroundOffset) % canvas.height;
+    for (var i = 10; i < canvas.height; i += 60) {
+        var yPos = (i + backgroundOffset) % canvas.height;
         ctx.fillRect(20, yPos, 4, 8);
         ctx.fillRect(60, (yPos + 30) % canvas.height, 4, 8);
         ctx.fillRect(roadRight + 30, (yPos + 15) % canvas.height, 4, 8);
@@ -776,14 +737,15 @@ function draw() {
     ctx.fillStyle = "#96694c";
     ctx.fillRect(roadLeft, 0, roadRight - roadLeft, canvas.height);
 
-    roadTexts.forEach(rt => {
+    for (var i = 0; i < roadTexts.length; i++) {
+        var rt = roadTexts[i];
         ctx.save();
         ctx.textAlign = "center";
         ctx.font = "bold 22px 'Courier New'";
         ctx.fillStyle = "rgba(70, 40, 20, 0.55)";
         ctx.fillText(rt.text, rt.x, rt.y);
         ctx.restore();
-    });
+    }
 
     ctx.strokeStyle = "#5d3a21";
     ctx.lineWidth = 4;
@@ -795,7 +757,8 @@ function draw() {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    trees.forEach(tree => {
+    for (var i = 0; i < trees.length; i++) {
+        var tree = trees[i];
         ctx.fillStyle = "#5d3a21";
         ctx.fillRect(tree.x - tree.trunkWidth / 2, tree.y + tree.radius - 5, tree.trunkWidth, tree.trunkHeight);
         ctx.fillStyle = "#1e824c";
@@ -806,12 +769,13 @@ function draw() {
         ctx.beginPath();
         ctx.arc(tree.x - tree.radius/4, tree.y - tree.radius/4, tree.radius/1.6, 0, Math.PI * 2);
         ctx.fill();
-    });
+    }
 
-    customers.forEach(person => {
-        let renderY = person.y + person.jumpOffset;
-        let px = person.x;
-        let shirtColor = person.hit ? "#2ecc71" : person.clothColor;
+    for (var i = 0; i < customers.length; i++) {
+        var person = customers[i];
+        var renderY = person.y + person.jumpOffset;
+        var px = person.x;
+        var shirtColor = person.hit ? "#2ecc71" : person.clothColor;
 
         ctx.fillStyle = "#2c3e50";
         ctx.fillRect(px + 3, renderY + 24, 6, 14);
@@ -838,9 +802,10 @@ function draw() {
         ctx.beginPath();
         ctx.arc(px + person.width / 2, renderY + 4, 6, Math.PI, 0);
         ctx.fill();
-    });
+    }
 
-    ammoPickups.forEach(pickup => {
+    for (var i = 0; i < ammoPickups.length; i++) {
+        var pickup = ammoPickups[i];
         ctx.fillStyle = "#d35400";
         ctx.fillRect(pickup.x, pickup.y, pickup.width, pickup.height);
         ctx.strokeStyle = "#e67e22";
@@ -849,60 +814,75 @@ function draw() {
         ctx.fillStyle = "#fff";
         ctx.font = "bold 13px Arial";
         ctx.fillText("V", pickup.x + 7, pickup.y + 17);
-    });
+    }
 
-    obstacles.forEach(obs => {
+    for (var i = 0; i < obstacles.length; i++) {
+        var obs = obstacles[i];
         ctx.save();
-        let cx = obs.x + obs.width / 2;
-        let cy = obs.y + obs.height / 2;
+        var cx = obs.x + obs.width / 2;
+        var cy = obs.y + obs.height / 2;
 
         if (obs.type === "buco") {
-            let gradient = ctx.createRadialGradient(cx, cy, obs.width * 0.1, cx, cy, obs.width * 0.5);
+            var gradient = ctx.createRadialGradient(cx, cy, obs.width * 0.1, cx, cy, obs.width * 0.5);
             gradient.addColorStop(0, "#0f0803");
             gradient.addColorStop(0.6, "#26150a");
             gradient.addColorStop(1, "#54331b");
             ctx.fillStyle = gradient;
             ctx.beginPath();
-            let rx = obs.width / 2;
-            let ry = obs.height / 2;
-            for (let a = 0; a < Math.PI * 2; a += 0.3) {
-                let jagged = 1 + Math.sin(a * 6 + obs.seed * 5) * 0.15 + Math.cos(a * 3) * 0.05;
-                let x = cx + Math.cos(a) * rx * jagged;
-                let y = cy + Math.sin(a) * ry * jagged;
+            var rx = obs.width / 2;
+            var ry = obs.height / 2;
+            for (var a = 0; a < Math.PI * 2; a += 0.3) {
+                var jagged = 1 + Math.sin(a * 6 + obs.seed * 5) * 0.15 + Math.cos(a * 3) * 0.05;
+                var x = cx + Math.cos(a) * rx * jagged;
+                var y = cy + Math.sin(a) * ry * jagged;
                 if (a === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
             }
             ctx.closePath();
             ctx.fill();
         } else {
-            for (let n = 0; n < 3; n++) {
-                let xShift = (n * 10 - 10) + Math.sin(obs.seed + n) * 4;
-                let yShift = (n * 5 - 5) + Math.cos(obs.seed * 2 + n) * 3;
+            for (var n = 0; n < 3; n++) {
+                var xShift = (n * 10 - 10) + Math.sin(obs.seed + n) * 4;
+                var yShift = (n * 5 - 5) + Math.cos(obs.seed * 2 + n) * 3;
                 ctx.save();
                 ctx.translate(cx + xShift, cy + yShift);
                 ctx.rotate((obs.seed * 360 + n * 60) * Math.PI / 180);
-                ctx.strokeStyle = "#3a3a3a"; ctx.lineWidth = 3.5;
-                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(11, 2); ctx.stroke();
-                ctx.fillStyle = "#242424"; ctx.beginPath(); ctx.rect(-3, -3, 5, 6); ctx.fill();
+                ctx.strokeStyle = "#3a3a3a";
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(11, 2);
+                ctx.stroke();
+                ctx.fillStyle = "#242424";
+                ctx.beginPath();
+                ctx.rect(-3, -3, 5, 6);
+                ctx.fill();
                 ctx.restore();
             }
         }
         ctx.restore();
-    });
+    }
 
-    thrownPackages.forEach(pkg => {
+    for (var i = 0; i < thrownPackages.length; i++) {
+        var pkg = thrownPackages[i];
         ctx.save();
         ctx.translate(pkg.x, pkg.y);
         ctx.fillStyle = "#4a121a";
         ctx.fillRect(-pkg.width / 2, -pkg.height / 6, pkg.width, (pkg.height * 4) / 6);
-        ctx.beginPath(); ctx.moveTo(-pkg.width / 2, -pkg.height / 6); ctx.lineTo(-pkg.width / 4, -pkg.height / 3); ctx.lineTo(pkg.width / 4, -pkg.height / 3); ctx.lineTo(pkg.width / 2, -pkg.height / 6); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-pkg.width / 2, -pkg.height / 6);
+        ctx.lineTo(-pkg.width / 4, -pkg.height / 3);
+        ctx.lineTo(pkg.width / 4, -pkg.height / 3);
+        ctx.lineTo(pkg.width / 2, -pkg.height / 6);
+        ctx.fill();
         ctx.fillRect(-pkg.width / 4, -pkg.height / 2, pkg.width / 2, pkg.height / 6);
-        ctx.fillStyle = "#fffdd0"; ctx.fillRect(-pkg.width / 2 + 1, 0, pkg.width - 2, pkg.height / 3);
+        ctx.fillStyle = "#fffdd0";
+        ctx.fillRect(-pkg.width / 2 + 1, 0, pkg.width - 2, pkg.height / 3);
         ctx.restore();
-    });
+    }
 
     if (player.lives > 0) {
-        let cx = player.x + player.width / 2;
+        var cx = player.x + player.width / 2;
         ctx.fillStyle = "#bdc3c7"; ctx.fillRect(player.x + 10, player.y, 10, player.height);
         ctx.fillStyle = "#111"; ctx.fillRect(cx - 3, player.y - 6, 6, 12); ctx.fillRect(cx - 3, player.y + player.height - 6, 6, 12);
         ctx.fillStyle = "#e67e22"; ctx.fillRect(player.x + 4, player.y + 18, 11, 22);
@@ -913,20 +893,20 @@ function draw() {
 
     ctx.fillStyle = "#fff";
     ctx.font = "bold 15px 'Courier New'";
-    ctx.fillText(`PILOTA: ${currentPlayerName.toUpperCase()}`, 10, 25);
-    ctx.fillText(`SCORE: ${player.score}`, 10, 48);
-    ctx.fillText(`LIVELLO: ${currentLevel}`, 10, 71);
-    ctx.fillText(`BOTTIGLIE: ${player.packages}`, 10, 94);
-
-    ctx.fillText(`VITE: ${"🚲".repeat(player.lives)}`, canvas.width - 150, 25);
+    ctx.fillText("PILOTA: " + currentPlayerName.toUpperCase(), 10, 25);
+    ctx.fillText("SCORE: " + player.score, 10, 48);
+    ctx.fillText("LIVELLO: " + currentLevel, 10, 71);
+    ctx.fillText("BOTTIGLIE: " + player.packages, 10, 94);
+    ctx.fillText("VITE: " + "🚲".repeat(player.lives), canvas.width - 150, 25);
 
     if (levelUpTimer > 0) {
         ctx.save();
         ctx.translate(canvas.width / 2, canvas.height / 3);
         ctx.scale(levelUpScale, levelUpScale);
-        ctx.font = "bold 32px 'Courier New'"; ctx.textAlign = "center";
+        ctx.font = "bold 32px 'Courier New'";
+        ctx.textAlign = "center";
         ctx.fillStyle = (Math.floor(levelUpTimer / 4) % 2 === 0) ? "#e67e22" : "#fff";
-        ctx.fillText(`LIVELLO ${currentLevel} !`, 0, 0);
+        ctx.fillText("LIVELLO " + currentLevel + " !", 0, 0);
         ctx.restore();
     }
 }
@@ -937,7 +917,6 @@ function gameLoop() {
     requestAnimationFrame(gameLoop);
 }
 
-// Avvia il ciclo di gioco e carica la classifica in modo non bloccante
 gameLoop();
 updateLeaderboardTables();
 </script>
