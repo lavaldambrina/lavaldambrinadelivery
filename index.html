@@ -2,9 +2,16 @@
 <html lang="it">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Wine Delivery: La Valdambrina Editions</title>
     <style>
-        body {
+        :root {
+            --game-scale: 1;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        html, body {
             background-color: #222;
             color: white;
             font-family: 'Courier New', Courier, monospace;
@@ -12,24 +19,52 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            height: 100vh;
+            min-height: 100dvh;
             margin: 0;
+            padding: 8px;
             overflow: hidden;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
         }
         .info {
             text-align: center;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
+            max-width: 680px;
+        }
+        .info h1 {
+            font-size: clamp(18px, 4vw, 30px);
+            margin: 0 0 4px 0;
+        }
+        .info p {
+            font-size: clamp(11px, 2.8vw, 14px);
+            margin: 2px 0;
+        }
+        #game-stage {
+            position: relative;
+            width: calc(500px * var(--game-scale));
+            height: calc(600px * var(--game-scale));
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
         #game-container {
             position: relative;
             width: 500px;
             height: 600px;
+            transform: scale(var(--game-scale));
+            transform-origin: top left;
+            position: absolute;
+            top: 0;
+            left: 0;
         }
         canvas {
             border: 4px solid #e67e22; /* Bordo canvas arancione */
             background-color: #2c3e50;
             box-shadow: 0px 0px 20px rgba(0,0,0,0.5);
             display: block;
+            touch-action: none;
+            image-rendering: pixelated;
         }
         /* Schermate overlay HTML */
         .overlay-screen {
@@ -46,6 +81,7 @@
             align-items: center;
             justify-content: center;
             z-index: 10;
+            padding: 16px;
         }
         .overlay-screen h2 {
             color: #e67e22; /* Testi secondari in arancione */
@@ -57,12 +93,14 @@
             font-weight: bold;
             margin: 0 0 10px 0;
             letter-spacing: 2px;
+            text-align: center;
         }
         .highlight-text {
             color: #e67e22; /* Inserisci il tuo nome in arancione */
             font-weight: bold;
             font-size: 18px;
             margin-bottom: 15px;
+            text-align: center;
         }
         input[type="text"] {
             padding: 10px;
@@ -107,66 +145,150 @@
         .leaderboard tr:nth-child(even) {
             background-color: rgba(255,255,255,0.05);
         }
+
+        /* Comandi Touch per Smartphone */
+        #touch-controls {
+            display: none;
+            position: fixed;
+            bottom: 14px;
+            left: 0;
+            width: 100%;
+            padding: 0 16px;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 30;
+        }
+        .touch-group {
+            display: flex;
+            gap: 12px;
+            pointer-events: auto;
+        }
+        .touch-btn {
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            background: rgba(34, 34, 34, 0.78);
+            border: 3px solid #e67e22;
+            color: #fff;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+        }
+        .touch-btn.throw-btn {
+            width: 84px;
+            height: 68px;
+            border-radius: 18px;
+            background: rgba(230, 126, 34, 0.9);
+            color: #222;
+            font-size: 15px;
+            font-weight: bold;
+        }
+        .touch-btn.pressed {
+            transform: scale(0.94);
+            background: #d35400;
+            color: #fff;
+        }
+
+        @media (pointer: coarse), (max-width: 768px) {
+            #touch-controls {
+                display: flex;
+            }
+            .info p:last-child {
+                display: none;
+            }
+        }
     </style>
 </head>
 <body>
 
     <div class="info">
         <h1>WINE DELIVERY: LA VALDAMBRINA EDITIONS</h1>
-        <p><b>FRECCE DESTRA/SINISTRA</b> per sterzare nello sterrato | <b>BARRA SPAZIATRICE</b> per lanciare il vino</p>
+        <p><b>FRECCE DESTRA/SINISTRA</b> (o tasti touch) per sterzare | <b>SPAZIO</b> (o VINO) per lanciare</p>
         <p>Rifornisci i clienti evitando le buche e i vecchi chiodi forgiati! Raccogli le casse per non restare senza scorte.</p>
     </div>
-    
-    <div id="game-container">
-        <!-- Schermata di Start Personaggio -->
-        <div id="start-screen" class="overlay-screen">
-            <p class="main-title">LA VALDAMBRINA</p>
-            <p class="highlight-text">INSERISCI IL TUO NOME PER INIZIARE</p>
-            <input type="text" id="player-name-input" maxlength="12" placeholder="NOME..." value="GUEST">
-            <button id="start-btn">INIZIA CONSEGNA</button>
-            
-            <table class="leaderboard">
-                <thead>
-                    <tr>
-                        <th>POS</th>
-                        <th>PILOTA</th>
-                        <th>PUNTI</th>
-                    </tr>
-                </thead>
-                <tbody id="start-leaderboard-body">
-                    <!-- Generata via JS -->
-                </tbody>
-            </table>
-        </div>
 
-        <!-- Schermata di Game Over e Classifica finale -->
-        <div id="gameover-screen" class="overlay-screen" style="display: none;">
-            <h2 style="color: #e74c3c; font-size: 36px;">GAME OVER</h2>
-            <p id="final-score-text"></p>
-            
-            <h3>CLASSIFICA GENERALE</h3>
-            <table class="leaderboard">
-                <thead>
-                    <tr>
-                        <th>POS</th>
-                        <th>PILOTA</th>
-                        <th>PUNTI</th>
-                    </tr>
-                </thead>
-                <tbody id="end-leaderboard-body">
-                    <!-- Generata via JS -->
-                </tbody>
-            </table>
-            <br>
-            <button id="restart-btn">RICOMINCIA LA CORSA</button>
-        </div>
+    <div id="game-stage">
+        <div id="game-container">
+            <!-- Schermata di Start Personaggio -->
+            <div id="start-screen" class="overlay-screen">
+                <p class="main-title">LA VALDAMBRINA</p>
+                <p class="highlight-text">INSERISCI IL TUO NOME PER INIZIARE</p>
+                <input type="text" id="player-name-input" maxlength="12" placeholder="NOME..." value="GUEST">
+                <button id="start-btn">INIZIA CONSEGNA</button>
 
-        <canvas id="paperboyCanvas" width="500" height="600"></canvas>
+                <table class="leaderboard">
+                    <thead>
+                        <tr>
+                            <th>POS</th>
+                            <th>PILOTA</th>
+                            <th>PUNTI</th>
+                        </tr>
+                    </thead>
+                    <tbody id="start-leaderboard-body">
+                        <!-- Generata via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Schermata di Game Over e Classifica finale -->
+            <div id="gameover-screen" class="overlay-screen" style="display: none;">
+                <h2 style="color: #e74c3c; font-size: 36px;">GAME OVER</h2>
+                <p id="final-score-text"></p>
+
+                <h3>CLASSIFICA GENERALE</h3>
+                <table class="leaderboard">
+                    <thead>
+                        <tr>
+                            <th>POS</th>
+                            <th>PILOTA</th>
+                            <th>PUNTI</th>
+                        </tr>
+                    </thead>
+                    <tbody id="end-leaderboard-body">
+                        <!-- Generata via JS -->
+                    </tbody>
+                </table>
+                <br>
+                <button id="restart-btn">RICOMINCIA LA CORSA</button>
+            </div>
+
+            <canvas id="paperboyCanvas" width="500" height="600"></canvas>
+        </div>
+    </div>
+
+    <!-- Pad Touch -->
+    <div id="touch-controls" aria-label="Controlli touch">
+        <div class="touch-group">
+            <button type="button" id="btn-left" class="touch-btn" aria-label="Sinistra">◀</button>
+            <button type="button" id="btn-right" class="touch-btn" aria-label="Destra">▶</button>
+        </div>
+        <div class="touch-group">
+            <button type="button" id="btn-throw" class="touch-btn throw-btn" aria-label="Lancia vino">🍷 VINO</button>
+        </div>
     </div>
 
 <script>
 const canvas = document.getElementById("paperboyCanvas");
 const ctx = canvas.getContext("2d");
+
+// Scala reattiva del gioco per smartphone e tablet
+function updateGameScale() {
+    const isTouchLayout = window.matchMedia("(pointer: coarse), (max-width: 768px)").matches;
+    const headerHeight = document.querySelector(".info").offsetHeight + 16;
+    const touchReserve = isTouchLayout ? 102 : 16;
+    const availableWidth = window.innerWidth - 16;
+    const availableHeight = Math.max(240, window.innerHeight - headerHeight - touchReserve);
+
+    const scale = Math.min(1, availableWidth / 500, availableHeight / 600);
+    document.documentElement.style.setProperty("--game-scale", scale.toFixed(4));
+}
+window.addEventListener("resize", updateGameScale);
+window.addEventListener("orientationchange", () => setTimeout(updateGameScale, 120));
+updateGameScale();
 
 // Elementi DOM Interfaccia Esterna
 const startScreen = document.getElementById("start-screen");
@@ -191,42 +313,91 @@ let player = {
     speed: 5,
     score: 0,
     lives: 3,
-    packages: 10 
+    packages: 10
 };
 
 // Sistema di Livelli e Difficoltà
 let currentLevel = 1;
 let scrollSpeed = 3;
-let obstacleSpawnChance = 0.02; 
-const levelThresholds = [0, 1000, 2500, 4500, 7000]; 
+let obstacleSpawnChance = 0.02;
+const levelThresholds = [0, 1000, 2500, 4500, 7000];
 
-let levelUpTimer = 0; 
+let levelUpTimer = 0;
 let levelUpScale = 1;
 
 const roadLeft = 100;
 const roadRight = 400;
 let backgroundOffset = 0;
 
-let obstacles = [];      
-let customers = [];      
-let thrownPackages = []; 
-let ammoPickups = [];    
-let trees = [];          
-let roadTexts = [];      
+let obstacles = [];
+let customers = [];
+let thrownPackages = [];
+let ammoPickups = [];
+let trees = [];
+let roadTexts = [];
 
 // Gestione Input Tastiera
 const keys = {};
 window.addEventListener("keydown", e => {
-    if (!gameActive) return; 
+    if (!gameActive) return;
     keys[e.key] = true;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
-        e.preventDefault(); 
+        e.preventDefault();
     }
     if ((e.key === " " || e.key === "Spacebar") && player.packages > 0 && player.lives > 0) {
         shootPackage();
     }
 });
 window.addEventListener("keyup", e => { keys[e.key] = false; });
+
+// Gestione Input Touch
+function bindHoldKey(buttonId, keyName) {
+    const btn = document.getElementById(buttonId);
+    if (!btn) return;
+
+    const press = (e) => {
+        e.preventDefault();
+        btn.classList.add("pressed");
+        keys[keyName] = true;
+    };
+    const release = (e) => {
+        e.preventDefault();
+        btn.classList.remove("pressed");
+        keys[keyName] = false;
+    };
+
+    btn.addEventListener("touchstart", press, { passive: false });
+    btn.addEventListener("touchend", release, { passive: false });
+    btn.addEventListener("touchcancel", release, { passive: false });
+    btn.addEventListener("mousedown", press);
+    window.addEventListener("mouseup", () => {
+        btn.classList.remove("pressed");
+        keys[keyName] = false;
+    });
+}
+
+bindHoldKey("btn-left", "ArrowLeft");
+bindHoldKey("btn-right", "ArrowRight");
+
+const throwBtn = document.getElementById("btn-throw");
+if (throwBtn) {
+    const triggerThrow = (e) => {
+        e.preventDefault();
+        throwBtn.classList.add("pressed");
+        if (gameActive && player.packages > 0 && player.lives > 0) {
+            shootPackage();
+        }
+    };
+    const releaseThrow = (e) => {
+        e.preventDefault();
+        throwBtn.classList.remove("pressed");
+    };
+    throwBtn.addEventListener("touchstart", triggerThrow, { passive: false });
+    throwBtn.addEventListener("touchend", releaseThrow, { passive: false });
+    throwBtn.addEventListener("touchcancel", releaseThrow, { passive: false });
+    throwBtn.addEventListener("mousedown", triggerThrow);
+    window.addEventListener("mouseup", () => throwBtn.classList.remove("pressed"));
+}
 
 // Gestione Classifica in LocalStorage
 function getLeaderboard() {
@@ -245,7 +416,7 @@ function saveScore(name, score) {
 function updateLeaderboardTables() {
     let leaderboard = getLeaderboard();
     let htmlContent = "";
-    
+
     if (leaderboard.length === 0) {
         htmlContent = "<tr><td colspan='3'>Nessun record registrato</td></tr>";
     } else {
@@ -272,13 +443,13 @@ function initGame() {
     scrollSpeed = 3;
     obstacleSpawnChance = 0.02;
     player.speed = 5;
-    
-    obstacles = [];      
-    customers = [];      
-    thrownPackages = []; 
-    ammoPickups = [];    
+
+    obstacles = [];
+    customers = [];
+    thrownPackages = [];
+    ammoPickups = [];
     roadTexts = [];
-    
+
     trees = [];
     for (let i = 0; i < 5; i++) {
         let side = Math.random() > 0.5 ? "left" : "right";
@@ -294,12 +465,14 @@ startBtn.addEventListener("click", () => {
     startScreen.style.display = "none";
     initGame();
     gameActive = true;
+    updateGameScale();
 });
 
 restartBtn.addEventListener("click", () => {
     gameoverScreen.style.display = "none";
     initGame();
     gameActive = true;
+    updateGameScale();
 });
 
 updateLeaderboardTables();
@@ -332,7 +505,7 @@ function checkLevelUp() {
         obstacleSpawnChance = 0.02 + (currentLevel - 1) * 0.008;
         player.speed = 5 + (currentLevel - 1) * 0.5;
         levelUpTimer = 90;
-        levelUpScale = 0.5; 
+        levelUpScale = 0.5;
     }
 }
 
@@ -342,7 +515,7 @@ function spawnObstacle() {
         obstacles.push({
             x: roadLeft + Math.random() * (roadRight - roadLeft - 38),
             y: -60,
-            width: type === "buco" ? 42 : 32, 
+            width: type === "buco" ? 42 : 32,
             height: type === "buco" ? 30 : 26,
             type: type,
             seed: Math.random()
@@ -370,10 +543,10 @@ function spawnCustomer() {
             x: side === "left" ? roadLeft - 35 : roadRight + 15,
             y: -60,
             width: 20,
-            height: 42, 
+            height: 42,
             side: side,
             hit: false,
-            jumpOffset: 0, 
+            jumpOffset: 0,
             clothColor: "hsl(" + (Math.random() * 360) + ", 75%, 55%)",
             hairColor: hairColors[Math.floor(Math.random() * hairColors.length)]
         });
@@ -408,7 +581,7 @@ function update() {
 
     if (levelUpTimer > 0) {
         levelUpTimer--;
-        if (levelUpScale < 1) levelUpScale += 0.04; 
+        if (levelUpScale < 1) levelUpScale += 0.04;
     }
 
     spawnTree();
@@ -444,7 +617,7 @@ function update() {
             player.x + player.width > ammoPickups[i].x &&
             player.y < ammoPickups[i].y + ammoPickups[i].height &&
             player.y + player.height > ammoPickups[i].y) {
-                player.packages = Math.min(player.packages + 5, 20); 
+                player.packages = Math.min(player.packages + 5, 20);
                 ammoPickups.splice(i, 1);
                 continue;
         }
@@ -471,7 +644,7 @@ function update() {
                 pkg.y > customer.y - 10 && pkg.y < customer.y + customer.height) {
                     customer.hit = true;
                     pkg.active = false;
-                    player.score += 200; 
+                    player.score += 200;
             }
         });
 
@@ -501,7 +674,7 @@ function draw() {
         ctx.save();
         ctx.textAlign = "center";
         ctx.font = "bold 22px 'Courier New'";
-        ctx.fillStyle = "rgba(70, 40, 20, 0.55)"; 
+        ctx.fillStyle = "rgba(70, 40, 20, 0.55)";
         ctx.fillText(rt.text, rt.x, rt.y);
         ctx.restore();
     });
@@ -514,7 +687,7 @@ function draw() {
     ctx.moveTo(canvas.width / 2, 0);
     ctx.lineTo(canvas.width / 2, canvas.height);
     ctx.stroke();
-    ctx.setLineDash([]); 
+    ctx.setLineDash([]);
 
     trees.forEach(tree => {
         ctx.fillStyle = "#5d3a21";
@@ -535,8 +708,8 @@ function draw() {
         let shirtColor = person.hit ? "#2ecc71" : person.clothColor;
 
         ctx.fillStyle = "#2c3e50";
-        ctx.fillRect(px + 3, renderY + 24, 6, 14); 
-        ctx.fillRect(px + 11, renderY + 24, 6, 14); 
+        ctx.fillRect(px + 3, renderY + 24, 6, 14);
+        ctx.fillRect(px + 11, renderY + 24, 6, 14);
         ctx.fillStyle = "#1a1a1a";
         ctx.fillRect(px + 2, renderY + 38, 7, 4);
         ctx.fillRect(px + 11, renderY + 38, 7, 4);
@@ -550,19 +723,19 @@ function draw() {
             ctx.fillRect(px - 3, renderY + 12, 4, 10);
             ctx.fillRect(px + person.width - 1, renderY + 12, 4, 10);
         }
-        
+
         ctx.fillStyle = "#ffdbac";
         ctx.beginPath();
         ctx.arc(px + person.width / 2, renderY + 7, 6, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = person.hairColor;
         ctx.beginPath();
-        ctx.arc(px + person.width / 2, renderY + 4, 6, Math.PI, 0); 
+        ctx.arc(px + person.width / 2, renderY + 4, 6, Math.PI, 0);
         ctx.fill();
     });
 
     ammoPickups.forEach(pickup => {
-        ctx.fillStyle = "#d35400"; 
+        ctx.fillStyle = "#d35400";
         ctx.fillRect(pickup.x, pickup.y, pickup.width, pickup.height);
         ctx.strokeStyle = "#e67e22";
         ctx.lineWidth = 2;
@@ -579,15 +752,15 @@ function draw() {
 
         if (obs.type === "buco") {
             let gradient = ctx.createRadialGradient(cx, cy, obs.width * 0.1, cx, cy, obs.width * 0.5);
-            gradient.addColorStop(0, "#0f0803");  
-            gradient.addColorStop(0.6, "#26150a"); 
-            gradient.addColorStop(1, "#54331b");   
+            gradient.addColorStop(0, "#0f0803");
+            gradient.addColorStop(0.6, "#26150a");
+            gradient.addColorStop(1, "#54331b");
             ctx.fillStyle = gradient;
             ctx.beginPath();
             let rx = obs.width / 2;
             let ry = obs.height / 2;
             for (let a = 0; a < Math.PI * 2; a += 0.3) {
-                let jagged = 1 + Math.sin(a * 6 + obs.seed * 5) * 0.15 + Math.cos(a * 3) * 0.05; 
+                let jagged = 1 + Math.sin(a * 6 + obs.seed * 5) * 0.15 + Math.cos(a * 3) * 0.05;
                 let x = cx + Math.cos(a) * rx * jagged;
                 let y = cy + Math.sin(a) * ry * jagged;
                 if (a === 0) ctx.moveTo(x, y);
@@ -614,7 +787,7 @@ function draw() {
     thrownPackages.forEach(pkg => {
         ctx.save();
         ctx.translate(pkg.x, pkg.y);
-        ctx.fillStyle = "#4a121a"; 
+        ctx.fillStyle = "#4a121a";
         ctx.fillRect(-pkg.width / 2, -pkg.height / 6, pkg.width, (pkg.height * 4) / 6);
         ctx.beginPath(); ctx.moveTo(-pkg.width / 2, -pkg.height / 6); ctx.lineTo(-pkg.width / 4, -pkg.height / 3); ctx.lineTo(pkg.width / 4, -pkg.height / 3); ctx.lineTo(pkg.width / 2, -pkg.height / 6); ctx.fill();
         ctx.fillRect(-pkg.width / 4, -pkg.height / 2, pkg.width / 2, pkg.height / 6);
@@ -623,22 +796,22 @@ function draw() {
     });
 
     if (player.lives > 0) {
-        let cx = player.x + player.width / 2; 
+        let cx = player.x + player.width / 2;
         ctx.fillStyle = "#bdc3c7"; ctx.fillRect(player.x + 10, player.y, 10, player.height);
-        ctx.fillStyle = "#111"; ctx.fillRect(cx - 3, player.y - 6, 6, 12); ctx.fillRect(cx - 3, player.y + player.height - 6, 6, 12);       
+        ctx.fillStyle = "#111"; ctx.fillRect(cx - 3, player.y - 6, 6, 12); ctx.fillRect(cx - 3, player.y + player.height - 6, 6, 12);
         ctx.fillStyle = "#e67e22"; ctx.fillRect(player.x + 4, player.y + 18, 11, 22);
         ctx.fillStyle = "#111111"; ctx.fillRect(player.x + 15, player.y + 18, 11, 22);
         ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(cx, player.y + 16, 6, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = "#8a5229"; ctx.beginPath(); ctx.arc(cx, player.y + 13, 7, Math.PI, 0); ctx.fill();
     }
 
-    ctx.fillStyle = "#fff"; 
+    ctx.fillStyle = "#fff";
     ctx.font = "bold 15px 'Courier New'";
     ctx.fillText(`PILOTA: ${currentPlayerName.toUpperCase()}`, 10, 25);
     ctx.fillText(`SCORE: ${player.score}`, 10, 48);
     ctx.fillText(`LIVELLO: ${currentLevel}`, 10, 71);
     ctx.fillText(`BOTTIGLIE: ${player.packages}`, 10, 94);
-    
+
     ctx.fillText(`VITE: ${"🚲".repeat(player.lives)}`, canvas.width - 150, 25);
 
     if (levelUpTimer > 0) {
