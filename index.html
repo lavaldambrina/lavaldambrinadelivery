@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Wine Delivery: La Valdambrina Editions</title>
-    <link rel="icon" href="data:,">
+    <!-- Libreria Supabase via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         :root {
             --game-scale: 1;
@@ -50,13 +51,14 @@
             justify-content: center;
         }
         #game-container {
-            position: absolute;
-            top: 0;
-            left: 0;
+            position: relative;
             width: 500px;
             height: 600px;
             transform: scale(var(--game-scale));
             transform-origin: top left;
+            position: absolute;
+            top: 0;
+            left: 0;
         }
         canvas {
             border: 4px solid #e67e22;
@@ -66,6 +68,7 @@
             touch-action: none;
             image-rendering: pixelated;
         }
+        /* Schermate overlay HTML */
         .overlay-screen {
             position: absolute;
             top: 0;
@@ -126,9 +129,10 @@
         button:hover {
             background-color: #d35400;
         }
+        /* Tabella Classifica */
         .leaderboard {
-            margin-top: 25px;
-            width: 80%;
+            margin-top: 20px;
+            width: 85%;
             border-collapse: collapse;
         }
         .leaderboard th {
@@ -142,6 +146,12 @@
         }
         .leaderboard tr:nth-child(even) {
             background-color: rgba(255,255,255,0.05);
+        }
+        .status-msg {
+            font-size: 12px;
+            color: #aaa;
+            margin-top: 8px;
+            min-height: 16px;
         }
 
         /* Comandi Touch per Smartphone */
@@ -211,6 +221,7 @@
 
     <div id="game-stage">
         <div id="game-container">
+            <!-- Schermata di Start -->
             <div id="start-screen" class="overlay-screen">
                 <p class="main-title">LA VALDAMBRINA</p>
                 <p class="highlight-text">INSERISCI IL TUO NOME PER INIZIARE</p>
@@ -225,15 +236,19 @@
                             <th>PUNTI</th>
                         </tr>
                     </thead>
-                    <tbody id="start-leaderboard-body"></tbody>
+                    <tbody id="start-leaderboard-body">
+                        <tr><td colspan="3">Caricamento classifica...</td></tr>
+                    </tbody>
                 </table>
+                <div id="start-status-msg" class="status-msg"></div>
             </div>
 
+            <!-- Schermata di Game Over e Classifica finale -->
             <div id="gameover-screen" class="overlay-screen" style="display: none;">
-                <h2 style="color: #e74c3c; font-size: 36px;">GAME OVER</h2>
-                <p id="final-score-text"></p>
+                <h2 style="color: #e74c3c; font-size: 36px; margin-bottom: 8px;">GAME OVER</h2>
+                <p id="final-score-text" style="margin: 4px 0 12px 0;"></p>
 
-                <h3>CLASSIFICA GENERALE</h3>
+                <h3 style="margin: 4px 0;">CLASSIFICA GLOBALE</h3>
                 <table class="leaderboard">
                     <thead>
                         <tr>
@@ -242,8 +257,11 @@
                             <th>PUNTI</th>
                         </tr>
                     </thead>
-                    <tbody id="end-leaderboard-body"></tbody>
+                    <tbody id="end-leaderboard-body">
+                        <tr><td colspan="3">Salvataggio in corso...</td></tr>
+                    </tbody>
                 </table>
+                <div id="end-status-msg" class="status-msg"></div>
                 <br>
                 <button id="restart-btn">RICOMINCIA LA CORSA</button>
             </div>
@@ -252,6 +270,7 @@
         </div>
     </div>
 
+    <!-- Pad Touch -->
     <div id="touch-controls" aria-label="Controlli touch">
         <div class="touch-group">
             <button type="button" id="btn-left" class="touch-btn" aria-label="Sinistra">◀</button>
@@ -263,12 +282,24 @@
     </div>
 
 <script>
+// =========================================================
+// CONFIGURAZIONE SUPABASE
+// =========================================================
+const SUPABASE_URL = "https://tubekbackgulxnkbgyub.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_VfBxnoldGP5L3A4dSjrM1A_veJ3qxVv";
+
+const isSupabaseConfigured =
+    SUPABASE_URL.startsWith("https://") &&
+    !SUPABASE_ANON_KEY.includes("INSERISCI_QUI");
+
+const supabaseClient = isSupabaseConfigured && window.supabase
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
 const canvas = document.getElementById("paperboyCanvas");
 const ctx = canvas.getContext("2d");
 
-const SUPABASE_URL = "https://tgyuamokptinyzkffosu.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_aHFyr56QG6zhISA1FNZ_nQ_DP6oHHVD";
-
+// Scala reattiva del gioco per smartphone e tablet
 function updateGameScale() {
     const isTouchLayout = window.matchMedia("(pointer: coarse), (max-width: 768px)").matches;
     const headerHeight = document.querySelector(".info").offsetHeight + 16;
@@ -283,6 +314,7 @@ window.addEventListener("resize", updateGameScale);
 window.addEventListener("orientationchange", () => setTimeout(updateGameScale, 120));
 updateGameScale();
 
+// Elementi DOM Interfaccia Esterna
 const startScreen = document.getElementById("start-screen");
 const gameoverScreen = document.getElementById("gameover-screen");
 const playerNameInput = document.getElementById("player-name-input");
@@ -291,10 +323,14 @@ const restartBtn = document.getElementById("restart-btn");
 const finalScoreText = document.getElementById("final-score-text");
 const startLeaderboardBody = document.getElementById("start-leaderboard-body");
 const endLeaderboardBody = document.getElementById("end-leaderboard-body");
+const startStatusMsg = document.getElementById("start-status-msg");
+const endStatusMsg = document.getElementById("end-status-msg");
 
+// Variabili di stato globali
 let gameActive = false;
 let currentPlayerName = "GUEST";
 
+// Configurazione Giocatore
 let player = {
     x: canvas.width / 2 - 15,
     y: canvas.height - 120,
@@ -306,6 +342,7 @@ let player = {
     packages: 10
 };
 
+// Sistema di Livelli e Difficoltà
 let currentLevel = 1;
 let scrollSpeed = 3;
 let obstacleSpawnChance = 0.02;
@@ -325,6 +362,7 @@ let ammoPickups = [];
 let trees = [];
 let roadTexts = [];
 
+// Gestione Input Tastiera
 const keys = {};
 window.addEventListener("keydown", e => {
     if (!gameActive) return;
@@ -338,6 +376,7 @@ window.addEventListener("keydown", e => {
 });
 window.addEventListener("keyup", e => { keys[e.key] = false; });
 
+// Gestione Input Touch
 function bindHoldKey(buttonId, keyName) {
     const btn = document.getElementById(buttonId);
     if (!btn) return;
@@ -386,25 +425,421 @@ if (throwBtn) {
     window.addEventListener("mouseup", () => throwBtn.classList.remove("pressed"));
 }
 
-async function getLeaderboard() {
+// Funzione di sicurezza per evitare HTML injection nei nomi
+function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Gestione Classifica Locale di fallback
+function getLocalLeaderboard() {
+    let data = localStorage.getItem("valdambrina_leaderboard");
+    return data ? JSON.parse(data) : [];
+}
+
+function saveLocalScore(name, score) {
+    let leaderboard = getLocalLeaderboard();
+    leaderboard.push({ name: name.toUpperCase(), score: score });
+    leaderboard.sort((a, b) => b.score - a.score);
+    leaderboard = leaderboard.slice(0, 5);
+    localStorage.setItem("valdambrina_leaderboard", JSON.stringify(leaderboard));
+}
+
+// Gestione Classifica Online (Supabase) con fallback locale
+async function fetchLeaderboard() {
+    if (!supabaseClient) {
+        startStatusMsg.textContent = "Modalità offline (configura Supabase per la classifica globale)";
+        endStatusMsg.textContent = "Salvato solo localmente";
+        return getLocalLeaderboard();
+    }
+
     try {
-        const res = await fetch(
-            `${SUPABASE_URL}/rest/v1/leaderboard?select=name,score&order=score.desc&limit=5`,
-            {
-                headers: {
-                    apikey: SUPABASE_ANON_KEY,
-                    Authorization: `Bearer ${SUPABASE_ANON_KEY}`
-                }
-            }
-        );
-        if (!res.ok) throw new Error("Errore caricamento classifica");
-        return await res.json();
+        const { data, error } = await supabaseClient
+            .from("leaderboard")
+            .select("name, score")
+            .order("score", { ascending: false })
+            .limit(5);
+
+        if (error) throw error;
+        startStatusMsg.textContent = "Classifica globale sincronizzata";
+        endStatusMsg.textContent = "Classifica globale aggiornata";
+        return data || [];
     } catch (err) {
-        console.error(err);
-        return [];
+        console.error("Errore lettura Supabase:", err);
+        startStatusMsg.textContent = "Offline: visualizzata classifica locale";
+        endStatusMsg.textContent = "Offline: visualizzata classifica locale";
+        return getLocalLeaderboard();
     }
 }
 
 async function saveScore(name, score) {
+    const cleanName = name.toUpperCase().slice(0, 12);
+    saveLocalScore(cleanName, score);
+
+    if (!supabaseClient) return;
+
     try {
-        const cleanName = (name || "GUEST").trim().slice(0, 12).
+        const { error } = await supabaseClient
+            .from("leaderboard")
+            .insert([{ name: cleanName, score: score }]);
+
+        if (error) throw error;
+    } catch (err) {
+        console.error("Errore salvataggio Supabase:", err);
+        endStatusMsg.textContent = "Errore rete: punteggio salvato solo in locale";
+    }
+}
+
+async function updateLeaderboardTables() {
+    const leaderboard = await fetchLeaderboard();
+    let htmlContent = "";
+
+    if (!leaderboard || leaderboard.length === 0) {
+        htmlContent = "<tr><td colspan='3'>Nessun record registrato</td></tr>";
+    } else {
+        leaderboard.forEach((entry, index) => {
+            htmlContent += `<tr>
+                <td><b>${index + 1}°</b></td>
+                <td>${escapeHtml(String(entry.name || "GUEST"))}</td>
+                <td>${Number(entry.score) || 0}</td>
+            </tr>`;
+        });
+    }
+    startLeaderboardBody.innerHTML = htmlContent;
+    endLeaderboardBody.innerHTML = htmlContent;
+}
+
+// Inizializzazione Partita
+function initGame() {
+    player.x = canvas.width / 2 - 15;
+    player.y = canvas.height - 120;
+    player.score = 0;
+    player.lives = 3;
+    player.packages = 10;
+    currentLevel = 1;
+    scrollSpeed = 3;
+    obstacleSpawnChance = 0.02;
+    player.speed = 5;
+
+    obstacles = [];
+    customers = [];
+    thrownPackages = [];
+    ammoPickups = [];
+    roadTexts = [];
+
+    trees = [];
+    for (let i = 0; i < 5; i++) {
+        let side = Math.random() > 0.5 ? "left" : "right";
+        let treeX = (side === "left") ? Math.random() * (roadLeft - 40) : roadRight + 20 + Math.random() * (canvas.width - roadRight - 40);
+        trees.push({ x: treeX, y: Math.random() * canvas.height, radius: 20 + Math.random() * 10, trunkWidth: 8, trunkHeight: 15 });
+    }
+}
+
+// Ascoltatori Eventi Pulsanti Interfaccia
+startBtn.addEventListener("click", () => {
+    let name = playerNameInput.value.trim();
+    currentPlayerName = name ? name : "GUEST";
+    startScreen.style.display = "none";
+    initGame();
+    gameActive = true;
+    updateGameScale();
+});
+
+restartBtn.addEventListener("click", () => {
+    gameoverScreen.style.display = "none";
+    initGame();
+    gameActive = true;
+    updateGameScale();
+});
+
+// Carica classifica iniziale
+updateLeaderboardTables();
+
+// Funzioni logiche del Gameplay
+function shootPackage() {
+    player.packages--;
+    let direction = (player.x < canvas.width / 2) ? -1 : 1;
+    thrownPackages.push({
+        x: player.x + player.width / 2,
+        y: player.y + 10,
+        vx: direction * 7,
+        vy: -2,
+        width: 10,
+        height: 22,
+        active: true
+    });
+}
+
+function checkLevelUp() {
+    let targetLevel = currentLevel;
+    for (let i = 0; i < levelThresholds.length; i++) {
+        if (player.score >= levelThresholds[i]) {
+            targetLevel = i + 1;
+        }
+    }
+    if (targetLevel > currentLevel) {
+        currentLevel = targetLevel;
+        scrollSpeed = 3 + (currentLevel - 1) * 1.2;
+        obstacleSpawnChance = 0.02 + (currentLevel - 1) * 0.008;
+        player.speed = 5 + (currentLevel - 1) * 0.5;
+        levelUpTimer = 90;
+        levelUpScale = 0.5;
+    }
+}
+
+function spawnObstacle() {
+    if (Math.random() < obstacleSpawnChance && obstacles.length < (3 + currentLevel)) {
+        let type = Math.random() > 0.5 ? "buco" : "chiodi";
+        obstacles.push({
+            x: roadLeft + Math.random() * (roadRight - roadLeft - 38),
+            y: -60,
+            width: type === "buco" ? 42 : 32,
+            height: type === "buco" ? 30 : 26,
+            type: type,
+            seed: Math.random()
+        });
+    }
+}
+
+function spawnRoadText() {
+    if (Math.random() < 0.006 && roadTexts.length < 2) {
+        roadTexts.push({ x: (roadLeft + roadRight) / 2, y: -40, text: "LA VALDAMBRINA" });
+    }
+}
+
+function spawnAmmoPickup() {
+    if (Math.random() < 0.01 && ammoPickups.length < 2) {
+        ammoPickups.push({ x: roadLeft + Math.random() * (roadRight - roadLeft - 25), y: -50, width: 24, height: 24 });
+    }
+}
+
+function spawnCustomer() {
+    if (Math.random() < 0.015 && customers.length < 4) {
+        let side = Math.random() > 0.5 ? "left" : "right";
+        const hairColors = ["#4a2c11", "#e5c158", "#111111", "#a0522d"];
+        customers.push({
+            x: side === "left" ? roadLeft - 35 : roadRight + 15,
+            y: -60,
+            width: 20,
+            height: 42,
+            side: side,
+            hit: false,
+            jumpOffset: 0,
+            clothColor: "hsl(" + (Math.random() * 360) + ", 75%, 55%)",
+            hairColor: hairColors[Math.floor(Math.random() * hairColors.length)]
+        });
+    }
+}
+
+function spawnTree() {
+    if (Math.random() < 0.03 && trees.length < 10) {
+        let side = Math.random() > 0.5 ? "left" : "right";
+        let treeX = (side === "left") ? Math.random() * (roadLeft - 50) : roadRight + 20 + Math.random() * (canvas.width - roadRight - 50);
+        trees.push({ x: treeX, y: -80, radius: 20 + Math.random() * 10, trunkWidth: 8, trunkHeight: 15 });
+    }
+}
+
+async function handleGameOver() {
+    finalScoreText.innerHTML = `Pilota: <b>${escapeHtml(currentPlayerName.toUpperCase())}</b> | Punteggio Totale: <b>${player.score}</b>`;
+    endLeaderboardBody.innerHTML = "<tr><td colspan='3'>Salvataggio punteggio...</td></tr>";
+    gameoverScreen.style.display = "flex";
+    await saveScore(currentPlayerName, player.score);
+    await updateLeaderboardTables();
+}
+
+function update() {
+    if (!gameActive) return;
+
+    if (player.lives <= 0) {
+        gameActive = false;
+        handleGameOver();
+        return;
+    }
+
+    if (keys["ArrowLeft"] && player.x > roadLeft) player.x -= player.speed;
+    if (keys["ArrowRight"] && player.x < roadRight - player.width) player.x += player.speed;
+
+    backgroundOffset = (backgroundOffset + scrollSpeed) % 40;
+    checkLevelUp();
+
+    if (levelUpTimer > 0) {
+        levelUpTimer--;
+        if (levelUpScale < 1) levelUpScale += 0.04;
+    }
+
+    spawnTree();
+    for (let i = trees.length - 1; i >= 0; i--) {
+        trees[i].y += scrollSpeed;
+        if (trees[i].y > canvas.height + 50) trees.splice(i, 1);
+    }
+
+    spawnRoadText();
+    for (let i = roadTexts.length - 1; i >= 0; i--) {
+        roadTexts[i].y += scrollSpeed;
+        if (roadTexts[i].y > canvas.height + 40) roadTexts.splice(i, 1);
+    }
+
+    spawnObstacle();
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+        obstacles[i].y += scrollSpeed;
+        if (player.x < obstacles[i].x + obstacles[i].width &&
+            player.x + player.width > obstacles[i].x &&
+            player.y < obstacles[i].y + obstacles[i].height &&
+            player.y + player.height > obstacles[i].y) {
+                player.lives--;
+                obstacles.splice(i, 1);
+                continue;
+        }
+        if (obstacles[i].y > canvas.height) obstacles.splice(i, 1);
+    }
+
+    spawnAmmoPickup();
+    for (let i = ammoPickups.length - 1; i >= 0; i--) {
+        ammoPickups[i].y += scrollSpeed;
+        if (player.x < ammoPickups[i].x + ammoPickups[i].width &&
+            player.x + player.width > ammoPickups[i].x &&
+            player.y < ammoPickups[i].y + ammoPickups[i].height &&
+            player.y + player.height > ammoPickups[i].y) {
+                player.packages = Math.min(player.packages + 5, 20);
+                ammoPickups.splice(i, 1);
+                continue;
+        }
+        if (ammoPickups[i].y > canvas.height) ammoPickups.splice(i, 1);
+    }
+
+    spawnCustomer();
+    for (let i = customers.length - 1; i >= 0; i--) {
+        customers[i].y += scrollSpeed;
+        if (customers[i].hit && customers[i].jumpOffset > -15) {
+            customers[i].jumpOffset -= 1.5;
+        }
+        if (customers[i].y > canvas.height) customers.splice(i, 1);
+    }
+
+    for (let i = thrownPackages.length - 1; i >= 0; i--) {
+        let pkg = thrownPackages[i];
+        pkg.x += pkg.vx;
+        pkg.y += pkg.vy;
+
+        customers.forEach(customer => {
+            if (!customer.hit &&
+                pkg.x > customer.x && pkg.x < customer.x + customer.width &&
+                pkg.y > customer.y - 10 && pkg.y < customer.y + customer.height) {
+                    customer.hit = true;
+                    pkg.active = false;
+                    player.score += 200;
+            }
+        });
+
+        if (pkg.y < 0 || pkg.x < 0 || pkg.x > canvas.width || !pkg.active) {
+            thrownPackages.splice(i, 1);
+        }
+    }
+}
+
+function draw() {
+    ctx.fillStyle = "#2ed573";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#26af5f";
+    for (let i = 10; i < canvas.height; i += 60) {
+        let yPos = (i + backgroundOffset) % canvas.height;
+        ctx.fillRect(20, yPos, 4, 8);
+        ctx.fillRect(60, (yPos + 30) % canvas.height, 4, 8);
+        ctx.fillRect(roadRight + 30, (yPos + 15) % canvas.height, 4, 8);
+        ctx.fillRect(roadRight + 70, (yPos + 45) % canvas.height, 4, 8);
+    }
+
+    ctx.fillStyle = "#96694c";
+    ctx.fillRect(roadLeft, 0, roadRight - roadLeft, canvas.height);
+
+    roadTexts.forEach(rt => {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "bold 22px 'Courier New'";
+        ctx.fillStyle = "rgba(70, 40, 20, 0.55)";
+        ctx.fillText(rt.text, rt.x, rt.y);
+        ctx.restore();
+    });
+
+    ctx.strokeStyle = "#5d3a21";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([25, 15]);
+    ctx.lineDashOffset = -backgroundOffset;
+    ctx.beginPath();
+    ctx.moveTo(canvas.width / 2, 0);
+    ctx.lineTo(canvas.width / 2, canvas.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    trees.forEach(tree => {
+        ctx.fillStyle = "#5d3a21";
+        ctx.fillRect(tree.x - tree.trunkWidth / 2, tree.y + tree.radius - 5, tree.trunkWidth, tree.trunkHeight);
+        ctx.fillStyle = "#1e824c";
+        ctx.beginPath();
+        ctx.arc(tree.x, tree.y, tree.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#26a65b";
+        ctx.beginPath();
+        ctx.arc(tree.x - tree.radius/4, tree.y - tree.radius/4, tree.radius/1.6, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    customers.forEach(person => {
+        let renderY = person.y + person.jumpOffset;
+        let px = person.x;
+        let shirtColor = person.hit ? "#2ecc71" : person.clothColor;
+
+        ctx.fillStyle = "#2c3e50";
+        ctx.fillRect(px + 3, renderY + 24, 6, 14);
+        ctx.fillRect(px + 11, renderY + 24, 6, 14);
+        ctx.fillStyle = "#1a1a1a";
+        ctx.fillRect(px + 2, renderY + 38, 7, 4);
+        ctx.fillRect(px + 11, renderY + 38, 7, 4);
+        ctx.fillStyle = shirtColor;
+        ctx.fillRect(px, renderY + 12, person.width, 13);
+
+        if (person.hit) {
+            ctx.fillRect(px - 3, renderY + 4, 4, 10);
+            ctx.fillRect(px + person.width - 1, renderY + 4, 4, 10);
+        } else {
+            ctx.fillRect(px - 3, renderY + 12, 4, 10);
+            ctx.fillRect(px + person.width - 1, renderY + 12, 4, 10);
+        }
+
+        ctx.fillStyle = "#ffdbac";
+        ctx.beginPath();
+        ctx.arc(px + person.width / 2, renderY + 7, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = person.hairColor;
+        ctx.beginPath();
+        ctx.arc(px + person.width / 2, renderY + 4, 6, Math.PI, 0);
+        ctx.fill();
+    });
+
+    ammoPickups.forEach(pickup => {
+        ctx.fillStyle = "#d35400";
+        ctx.fillRect(pickup.x, pickup.y, pickup.width, pickup.height);
+        ctx.strokeStyle = "#e67e22";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pickup.x + 2, pickup.y + 2, pickup.width - 4, pickup.height - 4);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 13px Arial";
+        ctx.fillText("V", pickup.x + 7, pickup.y + 17);
+    });
+
+    obstacles.forEach(obs => {
+        ctx.save();
+        let cx = obs.x + obs.width / 2;
+        let cy = obs.y + obs.height / 2;
+
+        if (obs.type === "buco") {
+            let gradient = ctx.createRadialGradient(cx, cy, obs.width * 0.1, cx, cy, obs.width * 0.5);
+            gradient.addColorStop(0, "#0f0803");
+            gradient.addColorStop(0.6, "#26150a");
+            gradient.addColorStop(1, "#54331b");
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            let rx = obs.width / 2;
+            let
