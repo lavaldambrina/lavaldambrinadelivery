@@ -18,19 +18,30 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            justify-content: center;
+            justify-content: flex-start;
             min-height: 100dvh;
             margin: 0;
-            padding: 8px;
-            overflow: hidden;
+            padding: 12px 8px 8px 8px;
+            overflow-x: hidden;
+            overflow-y: auto;
             -webkit-user-select: none;
             user-select: none;
             -webkit-touch-callout: none;
+        }
+        body.playing {
+            justify-content: center;
+            padding: 4px;
+            overflow: hidden;
+        }
+        body.playing .info {
+            display: none;
         }
         .info {
             text-align: center;
             margin-bottom: 8px;
             max-width: 680px;
+            width: 100%;
+            flex-shrink: 0;
         }
         .info h1 {
             font-size: clamp(18px, 4vw, 30px);
@@ -47,6 +58,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
+            flex-shrink: 0;
         }
         #game-container {
             position: absolute;
@@ -290,7 +302,8 @@ var endStatusMsg = document.getElementById("end-status-msg");
 function updateGameScale() {
     var isTouchLayout = window.matchMedia("(pointer: coarse), (max-width: 768px)").matches;
     var infoEl = document.querySelector(".info");
-    var headerHeight = (infoEl ? infoEl.offsetHeight : 60) + 16;
+    var isPlaying = document.body.classList.contains("playing");
+    var headerHeight = (!isPlaying && infoEl) ? (infoEl.offsetHeight + 16) : 8;
     var touchReserve = isTouchLayout ? 102 : 16;
     var availableWidth = window.innerWidth - 16;
     var availableHeight = Math.max(240, window.innerHeight - headerHeight - touchReserve);
@@ -529,6 +542,7 @@ window.startGame = function() {
     var name = playerNameInput ? playerNameInput.value.trim() : "";
     currentPlayerName = name ? name : "GUEST";
     startScreen.style.display = "none";
+    document.body.classList.add("playing");
     initGame();
     gameActive = true;
     updateGameScale();
@@ -536,6 +550,7 @@ window.startGame = function() {
 
 window.restartGame = function() {
     gameoverScreen.style.display = "none";
+    document.body.classList.add("playing");
     initGame();
     gameActive = true;
     updateGameScale();
@@ -630,6 +645,8 @@ function update() {
 
     if (player.lives <= 0) {
         gameActive = false;
+        document.body.classList.remove("playing");
+        updateGameScale();
         finalScoreText.innerHTML = "Pilota: <b>" + escapeHtml(currentPlayerName.toUpperCase()) + "</b> | Punteggio Totale: <b>" + player.score + "</b>";
         gameoverScreen.style.display = "flex";
         saveScore(currentPlayerName, player.score);
