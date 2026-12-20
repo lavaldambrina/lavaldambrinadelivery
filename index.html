@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="icon" href="data:,">
     <title>Wine Delivery: La Valdambrina Editions</title>
     <style>
         :root {
@@ -283,9 +284,9 @@
     </div>
 
 <script>
-// CONFIGURAZIONE SUPABASE
+// CONFIGURAZIONE SUPABASE (chiave anon JWT legacy)
 var SUPABASE_REST_URL = "https://tubekbackgulxnkbgyub.supabase.co/rest/v1/leaderboard";
-var SUPABASE_API_KEY = "sb_publishable_VfBxnoldGP5L3A4dSjrM1A_veJ3qxVv";
+var SUPABASE_API_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1YmVrYmFja2d1bHhua2JneXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3OTM5MDUsImV4cCI6MjExMzM2OTkwNX0.s2fXFo3DLoagT7OI9aEk80ZZKklviareedYpRVXwfYo";
 
 var canvas = document.getElementById("paperboyCanvas");
 var ctx = canvas.getContext("2d");
@@ -452,7 +453,7 @@ function renderLeaderboard(leaderboard) {
     endLeaderboardBody.innerHTML = html;
 }
 
-// Classifica Supabase (senza Authorization: Bearer per compatibilità con chiavi sb_publishable_)
+// Classifica Supabase (con chiave anon JWT)
 function updateLeaderboardTables() {
     renderLeaderboard(getLocalLeaderboard());
     if (typeof fetch !== "function") return;
@@ -461,7 +462,8 @@ function updateLeaderboardTables() {
     fetch(url, {
         method: "GET",
         headers: {
-            "apikey": SUPABASE_API_KEY
+            "apikey": SUPABASE_API_KEY,
+            "Authorization": "Bearer " + SUPABASE_API_KEY
         }
     })
     .then(function(res) {
@@ -494,6 +496,7 @@ function saveScore(name, score) {
         method: "POST",
         headers: {
             "apikey": SUPABASE_API_KEY,
+            "Authorization": "Bearer " + SUPABASE_API_KEY,
             "Content-Type": "application/json",
             "Prefer": "return=minimal"
         },
